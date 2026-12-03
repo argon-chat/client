@@ -27,9 +27,14 @@ import {
   setActivePinia,
 } from "pinia";
 import { page } from "vitest/browser";
+import { IonDateTime } from "@argon-chat/ion.webcore";
 import {
+  ActivityPresenceKind,
+  ActivitySource,
+  ConnectionProvider,
   UserStatus,
   type ArgonUserProfile,
+  type ProfileConnection,
 } from "@argon/glue";
 
 const h = await vi.hoisted(async () => {
@@ -38,6 +43,8 @@ const h = await vi.hoisted(async () => {
   return {
     stub: (name: string) => ({ default: defineComponent({ name, setup: () => () => null }) }),
     getCatalogue: vi.fn(),
+    getUserConnections: vi.fn<(userId: string) => Promise<ProfileConnection[]>>(),
+    getListenAlong: vi.fn(async () => null),
     profile: null as unknown,
     face: `data:image/svg+xml;utf8,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='lime'/></svg>")}`,
   };
@@ -51,6 +58,7 @@ vi.mock("@/store/system/apiStore", () => ({
       GetCatalogue: h.getCatalogue,
       GetMyCosmetics: async () => ({ owned: [] }),
     },
+    connectionsInteraction: { GetUserConnections: h.getUserConnections, GetListenAlongState: h.getListenAlong },
   }),
 }));
 vi.mock("@/store/system/fileStorage", async () => {
@@ -93,14 +101,13 @@ vi.mock("@/store/data/profileCacheStore", () => ({
     revisionOf: () => 0,
   }),
 }));
-vi.mock("@/store/features/connectionsStore", () => ({ useConnectionsStore: () => ({ connectionsOf: async () => [] }) }));
-vi.mock("@/components/connections/SpotifyActivityCard.vue", () => h.stub("SpotifyActivityCard"));
-vi.mock("@/components/connections/ProfileConnections.vue", () => h.stub("ProfileConnections"));
 vi.mock("@/components/expressions/StatusEmoji.vue", () => h.stub("StatusEmoji"));
 
 import ProfileCardPreview from "@/components/settings/ProfileCardPreview.vue";
 import UserProfilePopover from "@/components/popovers/UserProfilePopover.vue";
 import { useCosmeticsStore } from "@/store/features/cosmeticsStore";
+import { FeatureFlagKeys, useFeatureFlags } from "@/store/features/featureFlagsStore";
+import { db, type RealtimeUser } from "@/store/db/dexie";
 
 import {
   BAND_ID,
@@ -312,6 +319,73 @@ describe("the popover's own shadows", () => {
     const card = await popover({});
 
     expect(outerLayers(card.querySelector(".popover-inner")!)).toEqual([]);
+  });
+});
+
+describe("Connections on an open profile", () => {
+  const link: ProfileConnection = {
+    provider: ConnectionProvider.GITHUB, name: "alice-git", url: "https://github.com/alice",
+    verified: true, details: [],
+  };
+  const section = '[data-testid="profile-connections"]';
+  const listen = '[data-testid="spotify-listen-along"]';
+  const twitch = '[data-testid="twitch-watch"]';
+
+  beforeEach(() => {
+    h.getUserConnections.mockReset();
+    h.getListenAlong.mockClear();
+  });
+
+  test("embedded links and provider activity follow the flag without reopening the card", async () => {
+    const flags = useFeatureFlags().flags;
+    const user: RealtimeUser = {
+      userId: "u1", username: "alice", displayName: "Alice", avatarFileId: null, flags: 0,
+      status: UserStatus.Online,
+      activity: {
+        kind: ActivityPresenceKind.LISTEN, source: ActivitySource.SPOTIFY, titleName: "Track",
+        startTimestampSeconds: 0n, endTimestampSeconds: null, url: null,
+        spotify: {
+          trackId: "track", title: "Track", artists: ["Artist"], album: "Album", albumArtUrl: null,
+          durationMs: 120000, progressMs: 0, observedAt: IonDateTime.fromDate(new Date()),
+          isPlaying: true, contextUri: null, url: null, listenAlongOpen: true,
+        },
+      },
+    };
+    await db.users.put(user);
+    try {
+      const card = await popover({ connections: [link] });
+      expect(card.querySelector(section)).toBeNull();
+      expect(card.querySelector(listen)).toBeNull();
+      expect(h.getListenAlong).not.toHaveBeenCalled();
+
+      flags[FeatureFlagKeys.CONNECTIONS_ACTIVE] = true;
+      await until(() => !!card.querySelector(listen));
+      expect(card.querySelector(section)?.textContent).toContain(link.name);
+      expect(h.getListenAlong).toHaveBeenCalledTimes(1);
+      expect(h.getUserConnections).not.toHaveBeenCalled();
+
+      await db.users.update("u1", { activity: {
+        kind: ActivityPresenceKind.STREAMING, source: ActivitySource.TWITCH, titleName: "Stream",
+        startTimestampSeconds: 0n, endTimestampSeconds: null, spotify: null, url: "https://twitch.tv/alice",
+      } });
+      await until(() => !!card.querySelector(twitch));
+      flags[FeatureFlagKeys.CONNECTIONS_ACTIVE] = false;
+      await flushPromises();
+      expect(card.querySelector(section)).toBeNull();
+      expect(card.querySelector(twitch)).toBeNull();
+    } finally {
+      await db.users.delete(user.userId);
+    }
+  });
+
+  test("only asks for missing linked accounts once Connections is enabled", async () => {
+    h.getUserConnections.mockResolvedValueOnce([link]);
+    const card = await popover({ connections: null });
+    expect(h.getUserConnections).not.toHaveBeenCalled();
+    useFeatureFlags().flags[FeatureFlagKeys.CONNECTIONS_ACTIVE] = true;
+    await until(() => !!card.querySelector(section));
+    expect(h.getUserConnections).toHaveBeenCalledExactlyOnceWith("u1");
+    expect(card.querySelector(section)?.textContent).toContain(link.name);
   });
 });
 

@@ -169,8 +169,8 @@ export const useEventStore = defineStore("events", () => {
     const notificationStore = useNotificationStore();
     notificationStore.subscribeToEvents();
 
-    // Linked accounts and listen-along: personal events, wanted whether or not settings ever open.
-    useConnectionsStore().subscribe();
+    // Linked accounts and listen-along listen for personal events while the account's flag is on.
+    useConnectionsStore();
 
     const featureFlags = useFeatureFlags();
     featureFlags.subscribeToEvents(() => me.me?.userId);

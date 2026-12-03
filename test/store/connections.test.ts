@@ -8,11 +8,13 @@
 
 import { describe, test, expect, beforeEach, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
+import { reactive } from "vue";
 import { IonDateTime } from "@argon-chat/ion.webcore";
 import {
   BeginConnectError,
   ConnectionCapability,
   ConnectionDetailKind,
+  ConnectionError,
   ConnectionProvider,
   ConnectionStatus,
   ListenAlongEndReason,
@@ -22,6 +24,7 @@ import {
 const h = vi.hoisted(() => ({
   handlers: new Map<string, (e: any) => void>(),
   api: {} as Record<string, any>,
+  flags: { connectionsActive: true },
   opened: [] as string[],
   toasts: [] as any[],
 }));
@@ -35,8 +38,14 @@ vi.mock("@/store/system/apiStore", () => ({
 }));
 
 vi.mock("@/store/realtime/busStore", () => ({
-  useBus: () => ({ onServerEvent: (key: string, cb: (e: any) => void) => h.handlers.set(key, cb) }),
+  useBus: () => ({
+    onServerEvent(key: string, cb: (e: any) => void) {
+      h.handlers.set(key, cb);
+      return { unsubscribe: () => h.handlers.delete(key) };
+    },
+  }),
 }));
+vi.mock("@/store/features/featureFlagsStore", () => ({ useFeatureFlags: () => h.flags }));
 
 vi.mock("@/store/system/localeStore", () => ({
   useLocale: () => ({ t: (key: string) => key }),
@@ -51,6 +60,7 @@ vi.mock("@/lib/linkPreview/openExternal", () => ({
 }));
 
 import { useConnectionsStore } from "@/store/features/connectionsStore";
+import { runSessionReset } from "@/store/system/sessionLifecycle";
 import {
   detailSlug,
   formatDetailValue,
@@ -165,6 +175,7 @@ describe("connections store", () => {
     h.handlers.clear();
     h.opened = [];
     h.toasts = [];
+    h.flags = reactive({ connectionsActive: true });
     h.api = {
       GetProviders: vi.fn(async () => [
         { provider: ConnectionProvider.GITHUB, capabilities: ConnectionCapability.DETAILS },
@@ -178,7 +189,75 @@ describe("connections store", () => {
       })),
       JoinListenAlong: vi.fn(),
       LeaveListenAlong: vi.fn(async () => {}),
+      GetListenAlongState: vi.fn(),
+      GetUserConnections: vi.fn(),
+      CompleteConnect: vi.fn(),
+      Disconnect: vi.fn(),
+      UpdateOptions: vi.fn(),
+      RefreshConnection: vi.fn(),
     };
+  });
+
+  test("disabled accounts make no connection calls and receive no personal events", async () => {
+    h.flags.connectionsActive = false;
+    const store = useConnectionsStore();
+    const provider = ConnectionProvider.SPOTIFY;
+
+    await store.load();
+    expect(await store.connect(provider)).toBe(BeginConnectError.PROVIDER_DISABLED);
+    await store.complete("handshake", "key");
+    expect(await store.disconnect(provider)).toBe(false);
+    expect(await store.updateOptions(provider, { displayOnProfile: true })).toBe(ConnectionError.OPTION_NOT_SUPPORTED);
+    expect(await store.refresh(provider)).toBe(ConnectionError.OPTION_NOT_SUPPORTED);
+    expect(await store.connectionsOf("peer")).toEqual([]);
+    expect(await store.joinListenAlong("peer")).toBe(ListenAlongError.NOT_VISIBLE);
+    await store.leaveListenAlong();
+    await store.loadListenAlong();
+
+    for (const call of Object.values(h.api)) expect(call).not.toHaveBeenCalled();
+    expect(h.handlers.size).toBe(0);
+    expect(h.opened).toEqual([]);
+    expect(h.toasts).toEqual([]);
+  });
+
+  test("losing access clears the old state and discards requests that finish after reactivation", async () => {
+    const store = useConnectionsStore();
+    await store.load();
+    await store.connect(ConnectionProvider.SPOTIFY);
+    h.handlers.get("ListenAlongChanged")!({ hostUserId: "host", listeners: ["me"], track: null });
+    h.opened = [];
+    const loading = store.load();
+    const signIn = store.connect(ConnectionProvider.SPOTIFY);
+
+    h.flags.connectionsActive = false;
+    expect(h.handlers.size).toBe(0);
+    expect(store.loaded).toBe(false);
+    expect(store.loading).toBe(false);
+    expect(store.pending).toBeNull();
+    expect(store.listenAlong).toBeNull();
+    h.flags.connectionsActive = true;
+    expect(h.handlers.size).toBe(3);
+
+    await loading;
+    expect(await signIn).toBe(BeginConnectError.PROVIDER_DISABLED);
+    expect(h.opened).toEqual([]);
+    expect(store.mine).toEqual([]);
+    expect(store.providers).toEqual([]);
+    await store.load();
+    expect(store.mine.map(c => c.provider)).toEqual([ConnectionProvider.GITHUB]);
+  });
+
+  test("a hand-off answered after switching accounts cannot notify or reload the new account", async () => {
+    const store = useConnectionsStore();
+    let reply!: (result: unknown) => void;
+    h.api.CompleteConnect.mockImplementationOnce(() => new Promise(resolve => { reply = resolve; }));
+    const handoff = store.complete("handshake", "key");
+
+    await runSessionReset();
+    reply({ isSuccessCompleteConnect: () => true, provider: ConnectionProvider.GITHUB, name: "previous" });
+    await handoff;
+    expect(h.toasts).toEqual([]);
+    expect(h.api.GetMyConnections).not.toHaveBeenCalled();
   });
 
   test("loading lists what is linked and offers the rest", async () => {
@@ -224,7 +303,6 @@ describe("connections store", () => {
 
   test("listen along follows the party events and tells the listener why it ended", async () => {
     const store = useConnectionsStore();
-    store.subscribe();
 
     h.api.JoinListenAlong = vi.fn(async () => ({
       isSuccessListenAlong: () => true,

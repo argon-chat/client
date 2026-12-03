@@ -179,6 +179,7 @@ import { useToast } from "@argon/ui/toast";
 import { logger } from "@argon/core";
 import { BadgeCheckIcon, LinkIcon, Loader2, RefreshCwIcon, UnlinkIcon } from "lucide-vue-next";
 import { useLocale } from "@/store/system/localeStore";
+import { useFeatureFlags } from "@/store/features/featureFlagsStore";
 import { useApi } from "@/store/system/apiStore";
 import {
   BEGIN_CONNECT_ERROR_KEYS,
@@ -201,6 +202,7 @@ const { t } = localeStore;
 const { toast } = useToast();
 const api = useApi();
 const store = useConnectionsStore();
+const features = useFeatureFlags();
 
 const busyProvider = ref<ConnectionProvider | null>(null);
 const disconnecting = ref<ConnectionProvider | null>(null);
@@ -217,10 +219,10 @@ function onFocus() {
   if (store.pending !== null) void store.load();
 }
 
-onMounted(async () => {
+onMounted(() => {
   window.addEventListener("focus", onFocus);
-  await store.load();
-  await loadVisibility();
+  void store.load();
+  void loadVisibility();
 });
 
 onUnmounted(() => window.removeEventListener("focus", onFocus));
@@ -284,6 +286,7 @@ async function setOption(provider: ConnectionProvider, option: keyof ConnectionO
 }
 
 async function loadVisibility() {
+  if (!features.connectionsActive) return;
   try {
     const rule = await api.privacyInteraction.GetPrivacyRule(VISIBILITY_KEY, null);
     if (rule) visibility.value = rule.mode;
@@ -293,6 +296,7 @@ async function loadVisibility() {
 }
 
 async function saveVisibility() {
+  if (!features.connectionsActive) return;
   visibilityBusy.value = true;
   try {
     await api.privacyInteraction.SetPrivacyRule(VISIBILITY_KEY, visibility.value, null, [], []);

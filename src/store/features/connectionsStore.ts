@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { logger } from "@argon/core";
 import type { IonPartial } from "@argon-chat/ion.webcore";
 import {
@@ -21,6 +21,7 @@ import {
 } from "@argon/glue";
 import { isDesktop } from "@/lib/platform";
 import { useApi } from "@/store/system/apiStore";
+import { useFeatureFlags } from "@/store/features/featureFlagsStore";
 import { useBus } from "@/store/realtime/busStore";
 import { onSessionReset } from "@/store/system/sessionLifecycle";
 import { useLocale } from "@/store/system/localeStore";
@@ -92,6 +93,8 @@ export const CONNECTION_ERROR_KEYS: Record<ConnectionError, string> = {
  */
 export const useConnectionsStore = defineStore("connections", () => {
   const api = useApi();
+  const features = useFeatureFlags();
+  let generation = 0;
 
   const providers = ref<ConnectionProviderInfo[]>([]);
   const mine = ref<UserConnection[]>([]);
@@ -106,24 +109,18 @@ export const useConnectionsStore = defineStore("connections", () => {
   const capabilitiesOf = (provider: ConnectionProvider) =>
     providers.value.find((p) => p.provider === provider)?.capabilities ?? 0;
 
-  let subscribed = false;
-
-  /** Once per app: the events are personal, so they arrive wherever the user is. */
-  function subscribe() {
-    if (subscribed) return;
-    subscribed = true;
-
+  watch(() => features.connectionsActive, (enabled, _, onCleanup) => {
+    if (!enabled) return;
     const bus = useBus();
+    const updated = bus.onServerEvent<UserConnectionsUpdated>("UserConnectionsUpdated", (e) => apply([...e.connections]));
 
-    bus.onServerEvent<UserConnectionsUpdated>("UserConnectionsUpdated", (e) => apply([...e.connections]));
-
-    bus.onServerEvent<ListenAlongChanged>("ListenAlongChanged", (e) => {
+    const changed = bus.onServerEvent<ListenAlongChanged>("ListenAlongChanged", (e) => {
       listenAlong.value = e.listeners.length > 0
         ? { hostUserId: e.hostUserId, listeners: [...e.listeners], track: e.track }
         : null;
     });
 
-    bus.onServerEvent<ListenAlongEnded>("ListenAlongEnded", (e) => {
+    const ended = bus.onServerEvent<ListenAlongEnded>("ListenAlongEnded", (e) => {
       if (listenAlong.value?.hostUserId === e.hostUserId) listenAlong.value = null;
 
       const key = LISTEN_ALONG_END_KEYS[e.reason];
@@ -132,7 +129,13 @@ export const useConnectionsStore = defineStore("connections", () => {
         useToast().toast({ title: t("listen_along_ended"), description: t(key) });
       }
     });
-  }
+    onCleanup(() => {
+      updated.unsubscribe();
+      changed.unsubscribe();
+      ended.unsubscribe();
+      reset();
+    });
+  }, { immediate: true, flush: "sync" });
 
   function apply(connections: UserConnection[]) {
     mine.value = sortByProvider(connections);
@@ -141,19 +144,21 @@ export const useConnectionsStore = defineStore("connections", () => {
   }
 
   async function load(): Promise<void> {
-    subscribe();
+    if (!features.connectionsActive) return;
+    const current = generation;
     loading.value = true;
     try {
       const [offered, linked] = await Promise.all([
         api.connectionsInteraction.GetProviders(),
         api.connectionsInteraction.GetMyConnections(),
       ]);
+      if (current !== generation) return;
       providers.value = [...offered];
       apply([...linked]);
     } catch (e) {
       logger.error("[connections] failed to load", e);
     } finally {
-      loading.value = false;
+      if (current === generation) loading.value = false;
     }
   }
 
@@ -167,8 +172,10 @@ export const useConnectionsStore = defineStore("connections", () => {
    * can offer to replace an account already linked.
    */
   async function connect(provider: ConnectionProvider, replace = false): Promise<BeginConnectError> {
-    subscribe();
+    if (!features.connectionsActive) return BeginConnectError.PROVIDER_DISABLED;
+    const current = generation;
     const result = await api.connectionsInteraction.BeginConnect(provider, returnKind(), replace);
+    if (current !== generation) return BeginConnectError.PROVIDER_DISABLED;
     if (result.isFailedBeginConnect()) return result.error;
     if (!result.isSuccessBeginConnect()) return BeginConnectError.INTERNAL_ERROR;
 
@@ -186,11 +193,13 @@ export const useConnectionsStore = defineStore("connections", () => {
    * with the handshake and its one-time key, and the link is finished as the account signed in here.
    */
   async function complete(handshakeId: string, key: string): Promise<void> {
-    subscribe();
+    if (!features.connectionsActive) return;
+    const current = generation;
     const { t } = useLocale();
     const { toast } = useToast();
     try {
       const result = await api.connectionsInteraction.CompleteConnect(handshakeId, key);
+      if (current !== generation) return;
       if (result.isSuccessCompleteConnect()) {
         pending.value = null;
         toast({ title: t("connections_linked", { provider: providerMeta(result.provider)?.name ?? "", name: result.name }) });
@@ -201,19 +210,26 @@ export const useConnectionsStore = defineStore("connections", () => {
       pending.value = null;
       toast({ title: t("error"), description: t(COMPLETE_CONNECT_ERROR_KEYS[error] ?? "connections_error_unknown"), variant: "destructive" });
     } catch (e) {
+      if (current !== generation) return;
       logger.error("[connections] completing a hand-off failed", e);
       toast({ title: t("error"), description: t("connections_error_unknown"), variant: "destructive" });
     }
   }
 
   async function disconnect(provider: ConnectionProvider): Promise<boolean> {
+    if (!features.connectionsActive) return false;
+    const current = generation;
     const done = await api.connectionsInteraction.Disconnect(provider);
+    if (current !== generation) return false;
     if (done) mine.value = mine.value.filter((c) => c.provider !== provider);
     return done;
   }
 
   async function updateOptions(provider: ConnectionProvider, patch: IonPartial<ConnectionOptions>): Promise<ConnectionError> {
+    if (!features.connectionsActive) return ConnectionError.OPTION_NOT_SUPPORTED;
+    const current = generation;
     const result = await api.connectionsInteraction.UpdateOptions(provider, patch);
+    if (current !== generation) return ConnectionError.OPTION_NOT_SUPPORTED;
     if (result.isSuccessUpdateConnection()) {
       replace(result.connection);
       return ConnectionError.NONE;
@@ -222,7 +238,10 @@ export const useConnectionsStore = defineStore("connections", () => {
   }
 
   async function refresh(provider: ConnectionProvider): Promise<ConnectionError> {
+    if (!features.connectionsActive) return ConnectionError.OPTION_NOT_SUPPORTED;
+    const current = generation;
     const result = await api.connectionsInteraction.RefreshConnection(provider);
+    if (current !== generation) return ConnectionError.OPTION_NOT_SUPPORTED;
     if (result.isSuccessRefreshConnection()) {
       replace(result.connection);
       return ConnectionError.NONE;
@@ -236,8 +255,11 @@ export const useConnectionsStore = defineStore("connections", () => {
 
   /** Someone else's connections, for a card that was not handed them with the profile. */
   async function connectionsOf(userId: string): Promise<ProfileConnection[]> {
+    if (!features.connectionsActive) return [];
+    const current = generation;
     try {
-      return sortByProvider([...(await api.connectionsInteraction.GetUserConnections(userId))]);
+      const connections = await api.connectionsInteraction.GetUserConnections(userId);
+      return current === generation ? sortByProvider([...connections]) : [];
     } catch (e) {
       logger.warn("[connections] failed to load a user's connections", e);
       return [];
@@ -245,8 +267,10 @@ export const useConnectionsStore = defineStore("connections", () => {
   }
 
   async function joinListenAlong(hostUserId: string): Promise<ListenAlongError> {
-    subscribe();
+    if (!features.connectionsActive) return ListenAlongError.NOT_VISIBLE;
+    const current = generation;
     const result = await api.connectionsInteraction.JoinListenAlong(hostUserId);
+    if (current !== generation) return ListenAlongError.NOT_VISIBLE;
     if (result.isSuccessListenAlong()) {
       listenAlong.value = result.state;
       return ListenAlongError.NONE;
@@ -255,17 +279,21 @@ export const useConnectionsStore = defineStore("connections", () => {
   }
 
   async function leaveListenAlong(): Promise<void> {
+    if (!features.connectionsActive) return;
+    const current = generation;
     try {
       await api.connectionsInteraction.LeaveListenAlong();
     } finally {
-      listenAlong.value = null;
+      if (current === generation) listenAlong.value = null;
     }
   }
 
   async function loadListenAlong(): Promise<void> {
-    subscribe();
+    if (!features.connectionsActive) return;
+    const current = generation;
     try {
-      listenAlong.value = await api.connectionsInteraction.GetListenAlongState();
+      const state = await api.connectionsInteraction.GetListenAlongState();
+      if (current === generation) listenAlong.value = state;
     } catch (e) {
       logger.warn("[connections] failed to load the listen-along state", e);
     }
@@ -276,13 +304,16 @@ export const useConnectionsStore = defineStore("connections", () => {
     return !!party && !!myUserId && party.hostUserId === hostUserId && party.listeners.includes(myUserId);
   }
 
-  onSessionReset(() => {
+  function reset() {
+    generation++;
     providers.value = [];
     mine.value = [];
     loaded.value = false;
+    loading.value = false;
     pending.value = null;
     listenAlong.value = null;
-  });
+  }
+  onSessionReset(reset);
 
   return {
     providers,
@@ -293,8 +324,6 @@ export const useConnectionsStore = defineStore("connections", () => {
     listenAlong,
     available,
     capabilitiesOf,
-    subscribe,
-    apply,
     load,
     connect,
     cancelPending,

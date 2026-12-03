@@ -245,7 +245,7 @@ import IconCat from "@argon/assets/icons/icon_cat.svg";
 import IconCpu from "@argon/assets/icons/icon_gpu_04.svg";
 import { ActivityPresenceKind, ActivitySource, UserFlag, UserStatus, type ArgonUserProfile, type Archetype, type ProfileConnection, type UserActivityPresence } from "@argon/glue";
 import { IconBrandTwitch } from "@tabler/icons-vue";
-import { liveQuery, type Subscription } from "dexie";
+import { liveQuery } from "dexie";
 import SpotifyActivityCard from "@/components/connections/SpotifyActivityCard.vue";
 import ProfileConnections from "@/components/connections/ProfileConnections.vue";
 import { useConnectionsStore } from "@/store/features/connectionsStore";
@@ -270,7 +270,6 @@ const user = ref(undefined as undefined | RealtimeUser);
 // The activity, live: a track changes and a stream goes offline while the card is open. The rest
 // of the user record is read once, as before.
 const liveActivity = ref<UserActivityPresence | null>(null);
-let activitySub: Subscription | null = null;
 
 // Linked accounts: carried by a profile read on its own, absent from the member list's batch,
 // in which case they are asked for when the card opens.
@@ -413,6 +412,27 @@ const emit = defineEmits<{
 const { t } = useLocale();
 const features = useFeatureFlags();
 
+watch([() => features.connectionsActive, user], ([enabled, member], _, onCleanup) => {
+  liveActivity.value = enabled ? member?.activity ?? null : null;
+  if (!enabled || !member) return;
+
+  const sub = liveQuery(() => db.users.get(member.userId)).subscribe({
+    next: (row) => (liveActivity.value = row?.activity ?? null),
+    error: () => {},
+  });
+  onCleanup(() => sub.unsubscribe());
+});
+
+watch([() => features.connectionsActive, userProfile], async ([enabled, profile], _, onCleanup) => {
+  profileConnections.value = enabled ? profile?.connections ?? [] : [];
+  if (!enabled || !profile || profile.connections != null) return;
+
+  let current = true;
+  onCleanup(() => { current = false; });
+  const list = await useConnectionsStore().connectionsOf(props.userId);
+  if (current) profileConnections.value = list;
+});
+
 const getActivityIcon = (activityKind: ActivityPresenceKind) => {
   switch (activityKind) {
     case ActivityPresenceKind.GAME: return Gamepad2;
@@ -503,10 +523,7 @@ const framedSides = computed(() => {
 
 // A popover that is closed before its profile arrives gives the slot back to the member list.
 const profileRequest = new AbortController();
-onUnmounted(() => {
-  profileRequest.abort();
-  activitySub?.unsubscribe();
-});
+onUnmounted(() => profileRequest.abort());
 
 onMounted(async () => {
   // No space to scope against on the friends screen or in a direct chat — the store falls back to
@@ -527,15 +544,6 @@ onMounted(async () => {
     ...(await pool.generateBadgesByArchetypes(userProfile.value.archetypes)),
   );
   user.value = await pool.getUser(props.userId);
-  liveActivity.value = user.value?.activity ?? null;
-
-  activitySub = liveQuery(() => db.users.get(props.userId)).subscribe({
-    next: (row) => (liveActivity.value = row?.activity ?? null),
-    error: () => {},
-  });
-
-  if (profile.connections) profileConnections.value = [...profile.connections];
-  else void useConnectionsStore().connectionsOf(props.userId).then((list) => (profileConnections.value = list));
 
   // Resolve archetype details for role chips
   if (userProfile.value.archetypes?.length > 0) {

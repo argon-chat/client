@@ -42,23 +42,27 @@ test("disabled features stay off at startup, after server flags load, and on liv
   expect(store.wardrobeActive).toBe(false);
 });
 
-test("Wardrobe follows the current account's latest access", async () => {
+test.each([
+  FeatureFlagKeys.WARDROBE_ACTIVE,
+  FeatureFlagKeys.CONNECTIONS_ACTIVE,
+])("%s follows the current account's latest access", async (flagId) => {
   const store = useFeatureFlags();
-  const flagId = FeatureFlagKeys.WARDROBE_ACTIVE;
+  expect(store.isEnabled(flagId)).toBe(false);
   store.subscribeToEvents(() => "me");
   h.activate!({ userId: "another-account", flagId, isEnabled: true });
-  expect(store.wardrobeActive).toBe(false);
+  expect(store.isEnabled(flagId)).toBe(false);
 
   h.load.mockResolvedValue([{ flagId, isEnabled: true }]);
   const pending = store.loadFeatureFlags();
   h.activate!({ userId: "me", flagId, isEnabled: false });
   await pending;
-  expect(store.wardrobeActive).toBe(false);
+  expect(store.isEnabled(flagId)).toBe(false);
 
-  h.activate!({ userId: "me", flagId, isEnabled: true });
+  await store.loadFeatureFlags();
+  expect(store.isEnabled(flagId)).toBe(true);
   h.load.mockResolvedValue([]);
   await store.loadFeatureFlags();
-  expect(store.wardrobeActive).toBe(false);
+  expect(store.isEnabled(flagId)).toBe(false);
 });
 
 test("a previous account's response cannot enable Wardrobe after a session reset", async () => {

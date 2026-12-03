@@ -1,8 +1,38 @@
 import { logger } from "@argon/core";
+import { until } from "@vueuse/core";
+import { useFeatureFlags } from "@/store/features/featureFlagsStore";
+import { isSwitchingAccount, sessionEpoch } from "@/store/system/sessionLifecycle";
 import { useWindow } from "@/store/ui/windowStore";
+import { activeAccountId } from "@/lib/userScopedStorage";
 import { isSk } from "@/lib/sk";
 import { available as nativeLaunch, on as onLaunch, pending as pendingLaunches, take as takeLaunch } from "native:launch";
 import { forwardLaunchLinks } from "@/lib/sk/launch";
+
+async function handleConnectionReturn(action: string, query: URLSearchParams): Promise<void> {
+  const account = activeAccountId();
+  const epoch = sessionEpoch.value;
+  const sameSession = () => !isSwitchingAccount.value && sessionEpoch.value === epoch && activeAccountId() === account;
+  if (!sameSession()) return;
+
+  const features = useFeatureFlags();
+  if (!features.isLoaded && !features.connectionsActive) {
+    // The OS can deliver the callback before session restoration has read this account's flags.
+    const { useAppState } = await import("@/store/system/appState");
+    const app = useAppState();
+    await until(() => features.isLoaded || features.connectionsActive || app.isLoaded || app.isFailedLoad || !sameSession())
+      .toBe(true);
+  }
+  if (!features.connectionsActive || !sameSession()) return;
+  const { useConnectionsStore } = await import("@/store/features/connectionsStore");
+  if (!features.connectionsActive || !sameSession()) return;
+
+  useWindow().openSettings("connections");
+  const store = useConnectionsStore();
+  const handshakeId = query.get("h");
+  const key = query.get("k");
+  if (action === "complete" && handshakeId && key) await store.complete(handshakeId, key);
+  else await store.load();
+}
 
 /**
  * Routes an `argon://` deep link to an in-app action.
@@ -45,14 +75,9 @@ export function handleDeepLink(rawUrl: string): boolean {
     // The provider's sign-in finished in the browser. `complete` carries the handshake this app
     // finishes as its own account; `linked` only brings the settings into view.
     case "connections": {
-      useWindow().openSettings("connections");
       const query = new URLSearchParams(s.split("?")[1]?.split("#")[0] ?? "");
-      const handshakeId = query.get("h");
-      const key = query.get("k");
-      void import("@/store/features/connectionsStore").then((m) => {
-        const store = m.useConnectionsStore();
-        if ((segments[0] ?? "").toLowerCase() === "complete" && handshakeId && key) void store.complete(handshakeId, key);
-        else void store.load();
+      void handleConnectionReturn((segments[0] ?? "").toLowerCase(), query).catch(() => {
+        logger.warn("[deeplink] could not handle the connections callback");
       });
       return true;
     }

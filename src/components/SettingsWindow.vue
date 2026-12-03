@@ -80,7 +80,7 @@ const isMac = navigator.userAgent.includes("Mac");
 
 const visibleCategories = computed(() => [
     { id: "account", component: ProfileSettings },
-    { id: "connections", component: ConnectionsSettings },
+    { id: "connections", component: ConnectionsSettings, hidden: !featureFlags.connectionsActive },
     { id: "ultima", component: UltimaSettings, hidden: !featureFlags.ultimaActive },
     { id: "boosts", component: BoostSettings, hidden: !featureFlags.boostsActive },
     { id: "transactions", component: TransactionSettings, hidden: !featureFlags.ultimaActive },

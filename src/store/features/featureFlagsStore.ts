@@ -10,6 +10,7 @@ export const FeatureFlagKeys = {
   DASHBOARD_DIALPAD_ACTIVE: "af.dashboard.dialpad.active",
   INVENTORY_ACTIVE: "af.inventory.active",
   WARDROBE_ACTIVE: "af.wardrobe.active",
+  CONNECTIONS_ACTIVE: "af.connections.active",
   PROFILE_COINS_ACTIVE: "af.profile.coins.active",
   LEVELING_ACTIVE: "af.leveling.active",
   NOTIFICATION_ACTIVE: "af.notification.active",
@@ -48,6 +49,7 @@ export const useFeatureFlags = defineStore("featureFlags", () => {
     [FeatureFlagKeys.INVENTORY_ACTIVE]: false,
     [FeatureFlagKeys.PROFILE_COINS_ACTIVE]: true,
     [FeatureFlagKeys.WARDROBE_ACTIVE]: false,
+    [FeatureFlagKeys.CONNECTIONS_ACTIVE]: false,
     [FeatureFlagKeys.LEVELING_ACTIVE]: false,
     [FeatureFlagKeys.NOTIFICATION_ACTIVE]: false,
     [FeatureFlagKeys.PLAYFRAME_ACTIVE]: false,
@@ -125,6 +127,7 @@ export const useFeatureFlags = defineStore("featureFlags", () => {
   const inventoryActive = computed(() => flags.value[FeatureFlagKeys.INVENTORY_ACTIVE]);
   const profileCoinsActive = computed(() => flags.value[FeatureFlagKeys.PROFILE_COINS_ACTIVE]);
   const wardrobeActive = computed(() => flags.value[FeatureFlagKeys.WARDROBE_ACTIVE]);
+  const connectionsActive = computed(() => flags.value[FeatureFlagKeys.CONNECTIONS_ACTIVE]);
   const levelingActive = computed(() => flags.value[FeatureFlagKeys.LEVELING_ACTIVE]);
   const notificationActive = computed(() => flags.value[FeatureFlagKeys.NOTIFICATION_ACTIVE]);
   const playframeActive = computed(() => flags.value[FeatureFlagKeys.PLAYFRAME_ACTIVE]);
@@ -152,6 +155,7 @@ export const useFeatureFlags = defineStore("featureFlags", () => {
     inventoryActive,
     profileCoinsActive,
     wardrobeActive,
+    connectionsActive,
     levelingActive, 
     notificationActive,
     playframeActive,
