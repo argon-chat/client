@@ -30,6 +30,7 @@ import {
 } from "@/lib/telemetry/metrics";
 import { cosmeticKinds } from "@/cosmetics/registry";
 import { useMe } from "@/store/auth/meStore";
+import { useFeatureFlags } from "@/store/features/featureFlagsStore";
 import { useProfileCacheStore } from "@/store/data/profileCacheStore";
 import { useApi } from "@/store/system/apiStore";
 import { onSessionReset } from "@/store/system/sessionLifecycle";
@@ -80,6 +81,7 @@ function errorName(error: CosmeticError): string {
 export const useCosmeticsStore = defineStore("cosmetics", () => {
   const api = useApi();
   const me = useMe();
+  const features = useFeatureFlags();
 
   const catalogue = shallowRef<CosmeticCatalogue | null>(null);
   const owned = shallowRef<Grants>(new Map());
@@ -135,9 +137,17 @@ export const useCosmeticsStore = defineStore("cosmetics", () => {
     reportedFailures.clear();
   });
 
+  watch(() => features.wardrobeActive, (enabled) => {
+    if (enabled) return;
+    ownedSequence++;
+    ownedInflight = null;
+    ownedLoaded = false;
+    owned.value = new Map();
+  });
+
   // A subscription starting or lapsing changes what GetMyCosmetics lists.
   watch(() => me.isPremium, (premium, wasPremium) => {
-    if (premium === wasPremium || !me.me) {
+    if (premium === wasPremium || !me.me || !features.wardrobeActive) {
       return;
     }
 
@@ -220,6 +230,10 @@ export const useCosmeticsStore = defineStore("cosmetics", () => {
 
   /** What this account may wear. `force` asks again even with a request already on its way. */
   function loadOwned(options: { force?: boolean } = {}): Promise<Grants | null> {
+    if (!features.wardrobeActive) {
+      return Promise.resolve(null);
+    }
+
     if (ownedInflight !== null && options.force !== true) {
       return ownedInflight;
     }
@@ -310,7 +324,7 @@ export const useCosmeticsStore = defineStore("cosmetics", () => {
       pending.push(loadCatalogue());
     }
 
-    if (!ownedLoaded) {
+    if (features.wardrobeActive && !ownedLoaded) {
       pending.push(loadOwned());
     }
 
@@ -319,7 +333,7 @@ export const useCosmeticsStore = defineStore("cosmetics", () => {
         return;
       }
 
-      if (catalogue.value !== null && ownedLoaded) {
+      if (catalogue.value !== null && (!features.wardrobeActive || ownedLoaded)) {
         retryAttempt = 0;
 
         return;
@@ -338,8 +352,8 @@ export const useCosmeticsStore = defineStore("cosmetics", () => {
   }
 
   /**
-   * Catalogue and owned, once per session. Every surface needs the catalogue to draw a worn item, so
-   * this runs right after sign-in and again after a realtime reconnect; each ask restarts the retry budget.
+   * Every surface needs the catalogue to draw a worn item. Only accounts with Wardrobe need grants.
+   * Boot and reconnect both call this, and each call restarts the retry budget.
    */
   function ensureLoaded(): Promise<void> {
     cancelRetry();
@@ -419,6 +433,10 @@ export const useCosmeticsStore = defineStore("cosmetics", () => {
    * Resolves to the server's refusal, or null on success; a transport failure is rethrown.
    */
   async function settle(action: EquipAction, kindKey: string, call: () => Promise<IEquipResult>): Promise<CosmeticError | null> {
+    if (!features.wardrobeActive) {
+      return CosmeticError.KIND_DISABLED;
+    }
+
     const askedIn = generation;
     let result: IEquipResult;
 

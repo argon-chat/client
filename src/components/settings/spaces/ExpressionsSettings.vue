@@ -61,8 +61,8 @@ const { toast } = useToast();
 
 const enabled = computed(() => !!features.stickersAndEmojiActive);
 const spaceId = computed(() => props.spaceId ?? pool.selectedServer ?? null);
-const space = useLiveQuery(() => (props.boostLevel == null && spaceId.value ? db.servers.get(spaceId.value) : undefined));
-const boostLevel = computed(() => props.boostLevel ?? space.value?.boostLevel ?? 0);
+const space = useLiveQuery(() => (features.boostsActive && props.boostLevel == null && spaceId.value ? db.servers.get(spaceId.value) : undefined));
+const boostLevel = computed(() => features.boostsActive ? props.boostLevel ?? space.value?.boostLevel ?? 0 : 0);
 
 // ── who may do what (the server's rule: one's own with Create, anybody's with Manage) ──
 
@@ -354,7 +354,7 @@ function moveItem(index: number, delta: -1 | 1) {
             />
           </div>
         </div>
-        <p class="quota__note text-xs text-muted-foreground">{{ t("expression_settings_quota_boost", { level: boostLevel }) }}</p>
+        <p v-if="features.boostsActive" class="quota__note text-xs text-muted-foreground">{{ t("expression_settings_quota_boost", { level: boostLevel }) }}</p>
       </div>
 
       <div class="flex gap-2 border-b border-border" role="tablist">

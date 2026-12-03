@@ -33,7 +33,17 @@ const h = await vi.hoisted(async () => {
     stub,
     ref,
     toast: vi.fn(),
+    autoDeleteActive: ref(false),
+    ultimaActive: ref(true),
+    setAutoDelete: vi.fn(async () => ({ isSuccessSetAutoDelete: () => true })),
     updateMe: vi.fn(),
+    getSecurityDetails: vi.fn(async () => ({
+      otpEnabled: false,
+      passkeys: [],
+      autoDeletePeriod: { enabled: false, months: null as number | null },
+      email: null,
+      phone: null,
+    })),
     getStatus: vi.fn(),
     me: reactive({
       me: { userId: "me", username: "me", displayName: "Me", avatarFileId: null, flags: 0 },
@@ -54,13 +64,8 @@ vi.mock("@/store/system/apiStore", () => ({
       GetMyCosmetics: async () => ({ owned: [] }),
     },
     securityInteraction: {
-      GetSecurityDetails: async () => ({
-        otpEnabled: false,
-        passkeys: [],
-        autoDeletePeriod: { enabled: false, months: null },
-        email: null,
-        phone: null,
-      }),
+      GetSecurityDetails: h.getSecurityDetails,
+      SetAutoDeletePeriod: h.setAutoDelete,
     },
     spaceExpressionInteraction: {
       // `known` matched: the seeded copy is current.
@@ -76,7 +81,7 @@ vi.mock("@/store/auth/meStore", () => ({ useMe: () => h.me }));
 vi.mock("@/store/realtime/busStore", () => ({ useBus: () => ({ onServerEvent: () => ({ unsubscribe() {} }) }) }));
 vi.mock("@argon/passkey", () => ({ PasskeyManager: class {}, getPasskeyAssertion: async () => ({ success: false }) }));
 vi.mock("@/store/features/featureFlagsStore", () => ({
-  useFeatureFlags: () => ({ passkeyActive: h.ref(false), autoDeleteAccountActive: h.ref(false), ultimaActive: h.ref(true) }),
+  useFeatureFlags: () => ({ passkeyActive: h.ref(false), autoDeleteAccountActive: h.autoDeleteActive, ultimaActive: h.ultimaActive }),
 }));
 vi.mock("@/store/data/ultimaStore", () => ({
   useUltimaStore: () => ({ pricing: null, fetchSubscription() {}, createCheckout: async () => ({ success: false }) }),
@@ -220,6 +225,9 @@ beforeEach(async () => {
   store.bySpace.set("s2", { version: "v1", packs: [s2], loadedAt: Date.now() });
   h.me.meProfile = profile("at work", null);
   h.me.isPremium = true;
+  h.autoDeleteActive.value = false;
+  h.ultimaActive.value = true;
+  h.setAutoDelete.mockClear();
   h.toast.mockReset();
   h.getStatus.mockReset();
   h.updateMe.mockReset();
@@ -237,7 +245,47 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
+test.each([18, 24])("a saved %i-month auto-delete period stays readable when Ultima is off", async (months) => {
+  h.autoDeleteActive.value = true;
+  h.ultimaActive.value = false;
+  h.me.isPremium = false;
+  const details = await h.getSecurityDetails.getMockImplementation()!();
+  h.getSecurityDetails.mockResolvedValueOnce({ ...details, autoDeletePeriod: { enabled: true, months } });
+  const wrapper = settings();
+  const trigger = wrapper.get('[role="combobox"]').element as HTMLElement;
+  await until(() => trigger.textContent?.trim() === `${months} months`);
+  await userEvent.click(trigger);
+  const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  const saved = options().find(option => option.textContent?.trim() === `${months} months`);
+  expect(saved?.getAttribute("aria-disabled")).toBe("true");
+  expect(options().some(option => option.textContent?.trim() === `${months === 18 ? 24 : 18} months`)).toBe(false);
+  await userEvent.click(options().find(option => option.textContent?.trim() === "6 months")!);
+  await until(() => trigger.textContent?.trim() === "6 months");
+  expect(h.setAutoDelete).toHaveBeenCalledWith(6);
+  await userEvent.click(trigger);
+  expect(options().some(option => option.textContent?.trim() === `${months} months`)).toBe(false);
+});
+
 describe("the custom status editor", () => {
+  test("opens with the current profile while security loads and keeps edits when it arrives", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    const getDetails = h.getSecurityDetails.getMockImplementation()!;
+    h.getSecurityDetails.mockImplementationOnce(async () => {
+      await pending;
+      return getDetails();
+    });
+
+    const wrapper = settings();
+    const status = wrapper.get<HTMLInputElement>("#profile-custom-status");
+    expect(status.element.value).toBe("at work");
+    expect(wrapper.findComponent({ name: "AvatarCropDialog" }).exists()).toBe(false);
+    await status.setValue("new draft");
+    finish();
+    await flushPromises();
+    expect(status.element.value).toBe("new draft");
+  });
+
   test("the emoji button opens the emoji picker over every space; a custom pick shows in the button and the preview and is saved as ce:<itemId>", async () => {
     const wrapper = settings();
     // The editor fills in from the profile once the pane has loaded.

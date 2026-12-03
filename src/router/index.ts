@@ -6,6 +6,7 @@ import AppShell from "@/views/AppShell.vue";
 import { useAppState } from "@/store/system/appState";
 import LockdownView from "@/views/LockdownView.vue";
 import { useAuthStore } from "@/store/auth/authStore";
+import { useFeatureFlags } from "@/store/features/featureFlagsStore";
 const routes = [
   {
     path: "/",
@@ -44,6 +45,7 @@ const routes = [
           {
             path: "inventory",
             name: "HomeInventory",
+            beforeEnter: () => useFeatureFlags().inventoryActive || { name: "HomeDashboard" },
             component: () =>
               import("@/components/home/views/InventoryShell.vue"),
           },
@@ -58,12 +60,6 @@ const routes = [
             name: "HomeOverlayDebug",
             component: () =>
               import("@/components/home/views/overlay/OverlayDebug.vue"),
-          },
-          {
-            path: "nv12Debug",
-            name: "HomeNV12Debug",
-            component: () =>
-              import("@/components/home/views/overlay/nv12Debug/Nv12DebugView.vue"),
           },
           {
             path: "chat/:userId",

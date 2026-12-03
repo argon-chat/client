@@ -518,13 +518,13 @@ function cleanup() {
   } catch { /* already destroyed */ }
 }
 
-watch(open, (isOpen) => {
+watch(open, (isOpen, wasOpen) => {
   if (isOpen) {
     initCheckout();
-  } else {
+  } else if (wasOpen) {
     cleanup();
   }
-});
+}, { immediate: true });
 
 onUnmounted(() => {
   cleanup();

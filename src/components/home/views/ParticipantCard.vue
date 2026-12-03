@@ -74,7 +74,7 @@
 
         <!-- Bottom name overlay -->
         <div class="participant-overlay" :class="{ 'text-center': centered }">
-            <span class="participant-name" :class="nameClass">
+            <span class="participant-name" :class="[nameClass, { 'participant-name--on-video': showsVideo }]">
                 {{ displayName }}
             </span>
         </div>
@@ -400,8 +400,7 @@ const showDrawOverlay = computed(() =>
     bottom: 0;
     left: 0;
     right: 0;
-    background: linear-gradient(to top, hsl(var(--card) / var(--card-alpha)), hsl(var(--card) / 0.5) 60%, transparent);
-    padding: 1.5rem 0.5rem 0.375rem;
+    padding: 0.375rem 0.5rem;
     display: flex;
     align-items: baseline;
     gap: 0.375rem;
@@ -413,6 +412,13 @@ const showDrawOverlay = computed(() =>
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.participant-name--on-video,
+.participant-card:fullscreen .participant-name {
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.25rem;
+    background: hsl(var(--card) / 0.95);
 }
 
 /* Streaming badge */

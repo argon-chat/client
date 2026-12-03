@@ -34,6 +34,7 @@ vi.mock('@/components/modals/AddChannelGroup.vue', () => state.stub('AddChannelG
 vi.mock('@/components/modals/ReportDialog.vue', () => state.stub('ReportDialog'));
 vi.mock('@/components/shared/EmptyStateArt.vue', () => state.stub('EmptyStateArt'));
 vi.mock('@/store/auth/meStore', () => ({ useMe: () => ({ me: { userId: 'me' } }) }));
+vi.mock('@/store/features/featureFlagsStore', () => ({ useFeatureFlags: () => ({ boostsActive: false }) }));
 vi.mock('@/store/data/ultimaStore', () => ({ useUltimaStore: () => ({ unassignedBoosts: [] }) }));
 vi.mock('@argon/ui/toast', () => ({ useToast: () => ({ toast() {} }) }));
 vi.mock('@/store/system/fileStorage', () => ({ cdnUrl: () => '' }));

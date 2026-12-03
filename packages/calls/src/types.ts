@@ -42,7 +42,6 @@ export interface RemoteAudioGraph {
 
 export interface RemoteAudioGraphOptions {
   track: MediaStreamTrack;
-  label?: string;
   initialVolume?: number;
   isMutedAll?: boolean;
   onSpeakingChange?: (isSpeaking: boolean) => void;

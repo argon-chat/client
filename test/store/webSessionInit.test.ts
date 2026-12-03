@@ -18,9 +18,11 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import "@/store/auth/meStore";
 import { setActivePinia, createPinia } from "pinia";
 import { IonRequestException } from "@argon-chat/ion.webcore";
+import { UserFlag } from "@argon/glue";
 
 const stubs = vi.hoisted(() => ({
   getMe: vi.fn(),
+  initUltima: vi.fn(),
   logout: vi.fn(),
   reload: vi.fn(),
 }));
@@ -38,10 +40,10 @@ vi.mock("@/store/system/apiStore", () => ({
 }));
 vi.mock("@/store/realtime/busStore", () => ({ useBus: () => ({ doListenMyEvents: vi.fn() }) }));
 vi.mock("@/store/features/featureFlagsStore", () => ({
-  useFeatureFlags: () => ({ loadFeatureFlags: vi.fn(async () => {}) }),
+  useFeatureFlags: () => ({ loadFeatureFlags: vi.fn(async () => {}), ultimaActive: false, boostsActive: false }),
 }));
 vi.mock("@/store/data/ultimaStore", () => ({
-  useUltimaStore: () => ({ init: vi.fn(async () => {}), isSubscribed: false }),
+  useUltimaStore: () => ({ init: stubs.initUltima, isSubscribed: false }),
 }));
 vi.mock("@/composables/useTheme", () => ({
   useTheme: () => ({ applyAppearanceSettings: vi.fn() }),
@@ -123,5 +125,14 @@ describe("web session init", () => {
     await expect(initMe()).resolves.toBe(true);
 
     expect(stubs.logout).not.toHaveBeenCalled();
+  });
+
+  test("a premium flag on the profile cannot start Ultima or enable its benefits", async () => {
+    stubs.getMe.mockResolvedValue({ userId: "u1", displayName: "Someone", username: "someone", flags: UserFlag.PREMIUM });
+    const { useMe } = await import("@/store/auth/meStore");
+    const me = useMe();
+    expect(await me.init()).toBe(true);
+    expect(me.isPremium).toBe(false);
+    expect(stubs.initUltima).not.toHaveBeenCalled();
   });
 });

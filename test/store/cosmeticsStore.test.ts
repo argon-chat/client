@@ -16,9 +16,10 @@ import {
   createPinia,
   setActivePinia,
 } from "pinia";
-import { reactive } from "vue";
+import { nextTick, reactive } from "vue";
 
 const h = vi.hoisted(() => ({
+  features: { wardrobeActive: true },
   counted: [] as Array<{ name: string; attrs?: Record<string, unknown> }>,
   getCatalogue: vi.fn(),
   getMyCosmetics: vi.fn(),
@@ -50,6 +51,7 @@ vi.mock("@/store/system/apiStore", () => ({
   }),
 }));
 vi.mock("@/store/auth/meStore", () => ({ useMe: () => h.me }));
+vi.mock("@/store/features/featureFlagsStore", () => ({ useFeatureFlags: () => h.features }));
 vi.mock("@/store/data/profileCacheStore", () => ({
   useProfileCacheStore: () => ({ updateCosmetics: h.updateCosmetics }),
 }));
@@ -165,6 +167,7 @@ beforeEach(async () => {
   setActivePinia(createPinia());
 
   h.counted.length = 0;
+  h.features = reactive({ wardrobeActive: true });
   h.me = { me: { userId: "me" }, meProfile: null, isPremium: false };
   h.getCatalogue.mockReset();
   h.getMyCosmetics.mockReset();
@@ -175,6 +178,36 @@ beforeEach(async () => {
 });
 
 describe("loading", () => {
+  test("accounts without Wardrobe can render worn cosmetics but cannot fetch grants or change their look", async () => {
+    h.features.wardrobeActive = false;
+    const store = await loadedStore();
+
+    expect(store.resolve(wearing(new WornItem(FRAME_ID)), "profileCard")).toHaveLength(1);
+    expect(await store.loadOwned({ force: true })).toBeNull();
+    expect(await store.equip(new WornItem(FRAME_ID))).toBe(CosmeticError.KIND_DISABLED);
+    expect(await store.unequip("profile.frame")).toBe(CosmeticError.KIND_DISABLED);
+    expect(h.getMyCosmetics).not.toHaveBeenCalled();
+    expect(h.equip).not.toHaveBeenCalled();
+    expect(h.unequip).not.toHaveBeenCalled();
+  });
+
+  test("revoking Wardrobe drops a pending grants response and asks again when access returns", async () => {
+    const store = await loadedStore();
+    let reply!: (result: { owned: { cosmeticId: string; expiresAt: null }[] }) => void;
+    h.getMyCosmetics.mockImplementationOnce(() => new Promise(resolve => { reply = resolve; }));
+    const pending = store.loadOwned({ force: true });
+
+    h.features.wardrobeActive = false;
+    await nextTick();
+    reply({ owned: [{ cosmeticId: FRAME_ID, expiresAt: null }] });
+    expect(await pending).toBeNull();
+    expect(store.owned.size).toBe(0);
+
+    h.features.wardrobeActive = true;
+    await store.ensureLoaded();
+    expect(h.getMyCosmetics).toHaveBeenCalledTimes(3);
+  });
+
   test("catalogue and owned are read once however many ask at the same time", async () => {
     h.getCatalogue.mockResolvedValue(catalogueWith());
 

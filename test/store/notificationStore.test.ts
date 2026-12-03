@@ -25,6 +25,7 @@ const h = vi.hoisted(() => ({
   ackChannel: null as any,
   markChatRead: null as any,
   badges: null as any,
+  feed: vi.fn(),
   chats: [] as any[],
   sound: null as any,
 }));
@@ -55,6 +56,7 @@ vi.mock("@/store/system/apiStore", () => ({
   useApi: () => ({
     userInteraction: {
       GetGlobalBadges: async () => h.badges,
+      GetNotificationFeed: h.feed,
       AckChannel: (...args: unknown[]) => h.ackChannel(...args),
     },
     userChatInteractions: {
@@ -120,6 +122,27 @@ beforeEach(async () => {
   await ensureDbOpen();
   await db.channels.clear();
   await db.members.clear();
+});
+
+test("disabled inventory contributes no badge or sound and hidden pages can still be paged past", async () => {
+  const store = await start([], []);
+  h.badges.notifications = { friendRequests: 2, inventory: 7, system: 1 };
+  await store.initFromGlobalBadges();
+  expect(store.totalSystemBadge).toBe(3);
+
+  const item = { id: "drop", type: "item_received", createdAt: { unixTicks: 7n } };
+  emit("SystemNotificationReceived", { notification: item });
+  expect(h.sound).not.toHaveBeenCalled();
+  h.feed.mockResolvedValueOnce([item]);
+  await store.loadNotificationFeed(1);
+  expect(store.notificationFeed).toEqual([]);
+  expect(store.nextFeedCursor).toEqual(item.createdAt);
+
+  const announcement = { id: "system", type: "system_announcement" };
+  h.feed.mockResolvedValueOnce([announcement]);
+  await store.loadNotificationFeed(2, store.nextFeedCursor!);
+  expect(store.notificationFeed).toEqual([announcement]);
+  expect(store.nextFeedCursor).toBeNull();
 });
 
 describe("channel unread", () => {

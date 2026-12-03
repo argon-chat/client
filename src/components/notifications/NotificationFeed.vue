@@ -24,9 +24,7 @@ const systemAnnouncements = computed(() =>
 const hasAny = computed(() => ntf.notificationFeed.length > 0);
 
 function loadMore() {
-  if (!ntf.feedHasMore || ntf.notificationFeed.length === 0) return;
-  const lastItem = ntf.notificationFeed[ntf.notificationFeed.length - 1];
-  ntf.loadNotificationFeed(25, lastItem.createdAt);
+  if (ntf.nextFeedCursor) ntf.loadNotificationFeed(25, ntf.nextFeedCursor);
 }
 
 onMounted(() => {
@@ -136,12 +134,11 @@ onMounted(() => {
           />
         </div>
 
-        <!-- Load more -->
-        <div v-if="ntf.feedHasMore" class="flex justify-center py-3">
-          <Button variant="ghost" size="sm" class="text-xs" @click="loadMore">
-            {{ t("load_more") }}
-          </Button>
-        </div>
+      </div>
+      <div v-if="ntf.nextFeedCursor" class="flex justify-center py-3">
+        <Button variant="ghost" size="sm" class="text-xs" @click="loadMore">
+          {{ t("load_more") }}
+        </Button>
       </div>
     </ScrollArea>
   </div>

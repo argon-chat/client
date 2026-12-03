@@ -333,7 +333,7 @@ describe("microphone capture races", () => {
     await rejected;
     expect(stream.getTracks()[0].stop).toHaveBeenCalled();
     expect(m.isMicrophoneAttached().value).toBe(false);
-    expect(m.isVirtualStreamInitialized()).toBe(false);
+    expect(managerInternals(m).destination).toBeNull();
   });
 });
 
@@ -348,7 +348,7 @@ describe("a denied microphone is recoverable", () => {
 
     const stream = await m.acquireInput();
     expect(stream).toBeDefined();
-    expect(m.isVirtualStreamInitialized()).toBe(true);
+    expect(stream).toBe((managerInternals(m).destination as FakeDestination).stream);
   });
 
   test("a retry reuses the destination node instead of stranding it", async () => {
@@ -629,12 +629,11 @@ describe("remote participant volume", () => {
   test("disposing the manager tears down remote graphs, meters and media elements", () => {
     const m = make();
     const graph = m.createRemoteAudioGraph({ track: track(), onSpeakingChange: vi.fn() });
-    const el = [...m.getMediaElements()][0];
+    const el = document.body.lastElementChild as HTMLAudioElement;
+    expect(el.tagName).toBe("AUDIO");
     const raf = vi.mocked(requestAnimationFrame);
     const detect = raf.mock.calls.at(-1)![0];
     m.dispose();
-    expect(m.getRemoteAudioGraphs().size).toBe(0);
-    expect(m.getMediaElements().size).toBe(0);
     expect(el.isConnected).toBe(false);
     expect(el.srcObject).toBeNull();
     expect((graph.gainNode as unknown as FakeNode).outputs.size).toBe(0);
@@ -804,12 +803,11 @@ describe("compiled native audio processors", () => {
     await manager.addWorkletModule("/audio/vu-stm.js", "vu-stereo-to-mono-processor");
     const node = await manager.getOrCreateWorkletModule("vu-stereo-to-mono-processor", { parameterData: { enabled: 0 } });
     expect(ctx.loadNativeAudioWorklet).toHaveBeenCalledWith("stereo-to-mono", { parameterData: { enabled: 0 } });
-    expect(manager.getActiveWorklets().size).toBe(1);
     await node.asyncDispose();
     expect(nodes[0].port.close).toHaveBeenCalledOnce();
-    expect(manager.getActiveWorklets().size).toBe(0);
     expect(browserAdd).not.toHaveBeenCalled();
     manager.dispose();
+    expect(nodes[0].port.close).toHaveBeenCalledOnce();
   });
   test("unknown ids and an old native runtime fail explicitly", async () => {
     const { manager, ctx } = nativeManager();

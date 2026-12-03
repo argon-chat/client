@@ -103,7 +103,6 @@
         "@argon/core": "workspace:*",
         "@sapphi-red/web-noise-suppressor": "^0.3.5",
         "rxjs": "*",
-        "uuid": "*",
         "vue": "*",
       },
     },

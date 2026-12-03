@@ -1,5 +1,5 @@
 <template>
-    <Badge variant="secondary" class="flex items-center gap-1" v-for="badge in badges" :key="badge">
+    <Badge variant="secondary" class="flex items-center gap-1" v-for="badge in visibleBadges" :key="badge">
         <TooltipProvider :delayDuration="300" :ignoreNonKeyboardFocus="true" v-if="badge === 'premium'">
             <Tooltip>
                 <TooltipTrigger>
@@ -37,6 +37,8 @@
 </template>
 <script setup lang="ts">
 import { Badge } from '@argon/ui/badge';
+import { computed } from 'vue';
+import { useFeatureFlags } from '@/store/features/featureFlagsStore';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@argon/ui/tooltip';
 import { IconCat, IconCpu, IconDiamondFilled } from '@tabler/icons-vue';
 
@@ -44,4 +46,6 @@ import { IconCat, IconCpu, IconDiamondFilled } from '@tabler/icons-vue';
 const props = defineProps<{
     badges: string[],
 }>()
+const features = useFeatureFlags();
+const visibleBadges = computed(() => props.badges.filter(badge => badge !== 'premium' || features.ultimaActive));
 </script>

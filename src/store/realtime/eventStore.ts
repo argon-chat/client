@@ -173,7 +173,7 @@ export const useEventStore = defineStore("events", () => {
     useConnectionsStore().subscribe();
 
     const featureFlags = useFeatureFlags();
-    featureFlags.subscribeToEvents();
+    featureFlags.subscribeToEvents(() => me.me?.userId);
 
     const botInteraction = useBotInteraction();
     botInteraction.subscribe();
@@ -502,6 +502,7 @@ export const useEventStore = defineStore("events", () => {
     });
 
     bus.onServerEvent<SpaceBoostUpdated>("SpaceBoostUpdated", (x: SpaceBoostUpdated) => {
+      if (!featureFlags.boostsActive) return;
       logger.info("SpaceBoostUpdated", x);
       void (async () => {
         try {

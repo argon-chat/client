@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@argon/ui/dialog";
 import { Button } from "@argon/ui/button";
 import { AlertCircleIcon, CheckCircle2Icon, Loader2 } from "lucide-vue-next";
@@ -75,6 +75,8 @@ function leave() {
   flowId.value = null;
   resendAt.value = null;
 }
+
+onUnmounted(leave);
 
 function goTo(next: Step) {
   step.value = next;

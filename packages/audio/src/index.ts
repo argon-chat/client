@@ -9,7 +9,6 @@ export {
   type WorkletId,
   type RemoteAudioGraph,
   type RemoteAudioGraphOptions,
-  type RemoteAudioGraphInfo,
   type AudioDeviceErrorEvent,
   type AudioDeviceErrorType,
   type HeldInput,

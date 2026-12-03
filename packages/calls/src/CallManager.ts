@@ -1996,7 +1996,6 @@ export function createCallManager(config: CallManagerConfig) {
 
     const screenAudioGraph = audio.createRemoteAudioGraph({
       track: (track as any).mediaStreamTrack,
-      label: "Screen Audio",
       initialVolume: isMutedAll ? 0 : savedVolume,
       isMutedAll,
       // no onSpeakingChange — desktop audio should never mark the user as speaking
@@ -2923,7 +2922,6 @@ export function createCallManager(config: CallManagerConfig) {
     const deafened = sys.headphoneMuted;
     const graph = audio.createRemoteAudioGraph({
       track: (track as any).mediaStreamTrack,
-      label: "Radio",
       initialVolume: deafened ? 0 : 100,
       isMutedAll: deafened,
       destination: audio.getOutputDestination(),

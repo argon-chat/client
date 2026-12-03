@@ -68,6 +68,7 @@ vi.mock("@/store/system/localeStore", () => ({ useLocale: () => ({ t: (k: string
 vi.mock("@argon/ui/toast", () => ({ useToast: () => ({ toast: h.toast }) }));
 vi.mock("@argon/core", () => ({ logger: { warn() {}, info() {}, error() {} }, cn: (...c: unknown[]) => c.filter(Boolean).join(" ") }));
 vi.mock("@/store/data/permissionStore", () => ({ usePexStore: () => ({ has: (flag: string) => h.granted.has(flag) }) }));
+vi.mock("@/store/features/featureFlagsStore", () => ({ useFeatureFlags: () => ({ boostsActive: false }) }));
 vi.mock("@/store/data/poolStore", () => ({ usePoolStore: () => ({ selectedServer: "s1", loadServerDetails: async () => {} }) }));
 vi.mock("@/store/data/serverStore", () => ({
   useSpaceStore: () => ({ deletionStateOf: () => null, setDeletionState: () => {} }),

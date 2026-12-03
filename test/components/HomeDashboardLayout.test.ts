@@ -8,7 +8,6 @@ vi.mock("@/store/auth/meStore", () => ({ useMe: () => ({ me: { displayName: "Me"
 vi.mock("@/components/home/widgets/ActiveNowWidget.vue", () => ({ default: { render: () => null } }));
 vi.mock("@/components/home/widgets/RecentSpacesWidget.vue", () => ({ default: { render: () => null } }));
 vi.mock("@/components/home/widgets/DailyStatsWidget.vue", () => ({ default: { render: () => null } }));
-vi.mock("@/components/home/widgets/LevelWidget.vue", () => ({ default: { render: () => null } }));
 vi.mock("@/components/home/widgets/QuickJoinWidget.vue", () => ({ default: { render: () => null } }));
 
 import HomeDashboard from "@/components/home/views/HomeDashboard.vue";
@@ -20,6 +19,14 @@ beforeEach(() => {
   setActivePinia(createPinia());
 });
 afterEach(() => wrapper?.unmount());
+
+test("old layouts and the default dashboard omit the level widget", () => {
+  localStorage.setItem("dashboard-layout", JSON.stringify([{ i: "level" }, { i: "quick-join" }]));
+  const store = useWidgetStore();
+  expect(store.layout.map(item => item.i)).toEqual(["quick-join"]);
+  store.resetLayout();
+  expect(store.layout.map(item => item.i)).not.toContain("level");
+});
 
 test("completed lg edits survive reloading the store; responsive and initial layouts are not persisted", async () => {
   const store = useWidgetStore();

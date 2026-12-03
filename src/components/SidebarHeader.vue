@@ -28,7 +28,7 @@
     </div>
 
     <!-- Boost mini-banner -->
-    <div v-if="spaceName && !spaceName.hideBoostStrip" class="boost-strip">
+    <div v-if="features.boostsActive && spaceName && !spaceName.hideBoostStrip" class="boost-strip">
       <div class="boost-strip-inner">
         <RocketIcon class="w-3.5 h-3.5 text-violet-300" />
         <div class="boost-strip-bar">
@@ -44,19 +44,19 @@
       </div>
     </div>
 
-    <BoostShopModal v-model:open="shopOpen" @purchased="onBoostPurchased" />
+    <BoostShopModal v-if="features.boostsActive && shopOpen" v-model:open="shopOpen" @purchased="onBoostPurchased" />
   </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
 import { cdnUrl } from "@/store/system/fileStorage";
 import { RocketIcon, Loader2 } from "lucide-vue-next";
 import { useUltimaStore } from "@/store/data/ultimaStore";
 import { useToast } from "@argon/ui/toast";
 import { useWindow } from "@/store/ui/windowStore";
 import { usePexStore } from "@/store/data/permissionStore";
-import BoostShopModal from "@/components/modals/BoostShopModal.vue";
+import { useFeatureFlags } from "@/store/features/featureFlagsStore";
 import AdminControlBar from "@/components/AdminControlBar.vue";
 import SpaceBadges from "@/components/shared/SpaceBadges.vue";
 import type { Guid } from "@argon-chat/ion.webcore";
@@ -64,6 +64,8 @@ import { useLiveQuery } from "@/composables/useLiveQuery";
 import { db } from "@/store/db/dexie";
 
 const ultima = useUltimaStore();
+const features = useFeatureFlags();
+const BoostShopModal = defineAsyncComponent(() => import("@/components/modals/BoostShopModal.vue"));
 const { toast } = useToast();
 const windows = useWindow();
 const pex = usePexStore();

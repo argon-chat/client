@@ -38,11 +38,12 @@
               <input
                 ref="avatarFileInput"
                 type="file"
-                accept="image/jpeg, image/jpg, image/png, image/gif, video/webm"
+                :accept="ultimaActive ? 'image/jpeg,image/jpg,image/png,image/gif,video/webm' : 'image/jpeg,image/jpg,image/png'"
                 class="hidden"
                 @change="onAvatarFileSelected"
               />
               <AvatarCropDialog
+                v-if="avatarCropSrc"
                 v-model:open="showAvatarCropDialog"
                 v-model:image-src="avatarCropSrc"
                 @avatar-updated="onProfileUpdated"
@@ -217,7 +218,7 @@
           two and a half thousand lines and holds sessions, passkeys, phone, email and the danger
           zone as well as the profile. It renders nothing when the build ships no enabled kinds.
         -->
-        <CosmeticsPanel :can-upsell="ultimaActive && !me.isPremium" @upsell="scrollToUpsell" />
+        <CosmeticsPanel v-if="wardrobeActive" :can-upsell="ultimaActive && !me.isPremium" @upsell="scrollToUpsell" />
 
         <!-- Username Card (read-only, separate) -->
         <div class="setting-card">
@@ -424,7 +425,7 @@
                 </div>
               </div>
               <div class="flex items-center gap-2">
-                <Select v-model="autoDeletePeriod" @update:modelValue="updateAutoDeletePeriod">
+                <Select :model-value="autoDeletePeriod" :disabled="savingAutoDeletePeriod" @update:modelValue="updateAutoDeletePeriod">
                   <SelectTrigger class="w-[180px]">
                     <SelectValue :placeholder="t('select_period')" />
                   </SelectTrigger>
@@ -435,14 +436,12 @@
                       <SelectItem value="3">3 {{ t("months") }}</SelectItem>
                       <SelectItem value="6">6 {{ t("months") }}</SelectItem>
                       <SelectItem value="12">12 {{ t("months") }}</SelectItem>
-                      <SelectItem value="18" :disabled="!me.isPremium">
-                        18 {{ t("months") }}
-                        <span v-if="!me.isPremium" class="text-xs text-muted-foreground ml-1">(Premium)</span>
-                      </SelectItem>
-                      <SelectItem value="24" :disabled="!me.isPremium">
-                        24 {{ t("months") }}
-                        <span v-if="!me.isPremium" class="text-xs text-muted-foreground ml-1">(Premium)</span>
-                      </SelectItem>
+                      <template v-for="period in ['18', '24']" :key="period">
+                        <SelectItem v-if="ultimaActive || autoDeletePeriod === period" :value="period" :disabled="!ultimaActive || !me.isPremium">
+                          {{ period }} {{ t("months") }}
+                          <span v-if="ultimaActive && !me.isPremium" class="text-xs text-muted-foreground ml-1">(Premium)</span>
+                        </SelectItem>
+                      </template>
                     </SelectGroup>
                   </SelectContent>
                 </Select>
@@ -467,7 +466,7 @@
     </div>
 
     <!-- Add Passkey Dialog -->
-    <Dialog v-model:open="showAddPasskeyDialog">
+    <Dialog v-if="showAddPasskeyDialog" v-model:open="showAddPasskeyDialog">
       <DialogContent class="max-w-[480px]" @interactOutside.prevent>
         <DialogHeader>
           <DialogTitle>{{ t("add_passkey") }}</DialogTitle>
@@ -497,7 +496,7 @@
     </Dialog>
 
     <!-- OTP Setup Dialog -->
-    <Dialog v-model:open="showOTPDialog">
+    <Dialog v-if="showOTPDialog" v-model:open="showOTPDialog">
       <DialogContent class="max-w-[480px]" @interactOutside.prevent>
         <DialogHeader>
           <DialogTitle>{{ t("setup_two_factor") }}</DialogTitle>
@@ -538,7 +537,7 @@
     </Dialog>
 
     <!-- Disable OTP Dialog -->
-    <Dialog v-model:open="showDisableOTPDialog">
+    <Dialog v-if="showDisableOTPDialog" v-model:open="showDisableOTPDialog">
       <DialogContent class="max-w-[480px]" @interactOutside.prevent>
         <DialogHeader>
           <DialogTitle>{{ t("disable_two_factor") }}</DialogTitle>
@@ -573,7 +572,7 @@
     </Dialog>
 
     <!-- Change Password Dialog -->
-    <Dialog v-model:open="showChangePasswordDialog">
+    <Dialog v-if="showChangePasswordDialog" v-model:open="showChangePasswordDialog">
       <DialogContent class="max-w-[480px]" @interactOutside.prevent>
         <DialogHeader>
           <DialogTitle>{{ t("change_password") }}</DialogTitle>
@@ -617,10 +616,10 @@
       </DialogContent>
     </Dialog>
 
-    <ChangeEmailDialog v-model:open="showChangeEmailDialog" @changed="userEmail = $event" />
+    <ChangeEmailDialog v-if="showChangeEmailDialog" v-model:open="showChangeEmailDialog" @changed="userEmail = $event" />
 
     <!-- Change Phone Dialog -->
-    <Dialog v-model:open="showChangePhoneDialog">
+    <Dialog v-if="showChangePhoneDialog" v-model:open="showChangePhoneDialog">
       <DialogContent class="max-w-[480px]" @interactOutside.prevent>
         <DialogHeader>
           <DialogTitle>{{ userPhone ? t("change_phone") : t("add_phone") }}</DialogTitle>
@@ -656,7 +655,7 @@
     </Dialog>
 
     <!-- Phone Verification Dialog -->
-    <Dialog v-model:open="showPhoneVerificationDialog">
+    <Dialog v-if="showPhoneVerificationDialog" v-model:open="showPhoneVerificationDialog">
       <DialogContent class="max-w-[480px]" @interactOutside.prevent>
         <DialogHeader>
           <DialogTitle>{{ t("verify_phone") }}</DialogTitle>
@@ -685,7 +684,7 @@
     </Dialog>
 
     <!-- Remove Phone Dialog -->
-    <Dialog v-model:open="showRemovePhoneDialog">
+    <Dialog v-if="showRemovePhoneDialog" v-model:open="showRemovePhoneDialog">
       <DialogContent class="max-w-[480px]" @interactOutside.prevent>
         <DialogHeader>
           <DialogTitle>{{ t("remove_phone") }}</DialogTitle>
@@ -715,7 +714,7 @@
     </Dialog>
 
     <!-- ═══ ULTIMA PREMIUM MODAL ═══ -->
-    <Dialog v-if="ultimaActive" v-model:open="showUpsellModal">
+    <Dialog v-if="ultimaActive && showUpsellModal" v-model:open="showUpsellModal">
       <DialogContent described class="max-w-[520px] p-0 bg-transparent border border-violet-500/30 rounded-3xl overflow-hidden gap-0" @interactOutside.prevent>
         <!-- Aurora background -->
         <div class="upsell-aurora">
@@ -840,22 +839,14 @@
     </Dialog>
 
     <!-- Ultima Checkout Dialog -->
-    <UltimaCheckoutDialog v-model:open="upsellCheckoutOpen" :checkout-url="upsellCheckoutUrl" :country-code="upsellCheckoutCountry" @completed="onUpsellCompleted" />
+    <UltimaCheckoutDialog v-if="ultimaActive && upsellCheckoutOpen" v-model:open="upsellCheckoutOpen" :checkout-url="upsellCheckoutUrl" :country-code="upsellCheckoutCountry" @completed="onUpsellCompleted" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted, shallowRef } from "vue";
+import { ref, reactive, computed, defineAsyncComponent, onMounted, onUnmounted, shallowRef, watch } from "vue";
 import { storeToRefs } from "pinia";
 
-// The security-details subscription is bound in onMounted; without an unsubscribe every opening of
-// this pane (and every account switch, which remounts it) left another permanent bus subscriber
-// holding the whole pane's state.
-let securitySub: { unsubscribe(): void } | null = null;
-onUnmounted(() => {
-  securitySub?.unsubscribe();
-  securitySub = null;
-});
 import { Input } from "@argon/ui/input";
 import InputWithError from "@/components/shared/InputWithError.vue";
 import { Button } from "@argon/ui/button";
@@ -868,13 +859,8 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@argon/ui/dialog";
-import AvatarCropDialog from "./AvatarCropDialog.vue";
-import ChangeEmailDialog from "./ChangeEmailDialog.vue";
 import ActiveSessions from "./ActiveSessions.vue";
 import ProfileCardPreview from "./ProfileCardPreview.vue";
-import CosmeticsPanel from "./cosmetics/CosmeticsPanel.vue";
-import UltimaCheckoutDialog from "@/components/modals/UltimaCheckoutDialog.vue";
-import QRStyled from "../login/QRStyled.vue";
 import { useMe } from "@/store/auth/meStore";
 import EmptyStateArt from "@/components/shared/EmptyStateArt.vue";
 import { useLocale } from "@/store/system/localeStore";
@@ -896,7 +882,6 @@ import {
   SmilePlusIcon,
 } from "lucide-vue-next";
 import { Popover, PopoverTrigger, PopoverContent } from "@argon/ui/popover";
-import ExpressionPicker from "@/components/expressions/ExpressionPicker.vue";
 import StatusEmoji from "@/components/expressions/StatusEmoji.vue";
 import { customEmojiIconId, statusEdit, statusEmojiOf, statusIconView } from "@/lib/statusIcon";
 import { updateMeErrorKey } from "@/lib/refusals";
@@ -906,7 +891,7 @@ import { useApi } from "@/store/system/apiStore";
 import { useToast } from "@argon/ui/toast";
 import { logger } from "@argon/core";
 import { OTPError, PhoneChangeError, UserSecurityDetailsUpdated, UploadFileError, UltimaPlan, CheckoutError } from "@argon/glue";
-import type { ArgonUserProfile, ExpressionItem, StatusEmoji as StatusEmojiData } from "@argon/glue";
+import type { ArgonUserProfile, ExpressionItem, SecurityDetails, StatusEmoji as StatusEmojiData } from "@argon/glue";
 import { uploadFile } from "@/lib/uploadFile";
 import { v7 } from "uuid";
 import { useBus } from "@/store/realtime/busStore";
@@ -922,7 +907,13 @@ const { toast } = useToast();
 
 const api = useApi();
 const bus = useBus();
-const { passkeyActive, autoDeleteAccountActive, ultimaActive } = storeToRefs(useFeatureFlags());
+const AvatarCropDialog = defineAsyncComponent(() => import("./AvatarCropDialog.vue"));
+const ChangeEmailDialog = defineAsyncComponent(() => import("./ChangeEmailDialog.vue"));
+const UltimaCheckoutDialog = defineAsyncComponent(() => import("@/components/modals/UltimaCheckoutDialog.vue"));
+const QRStyled = defineAsyncComponent(() => import("../login/QRStyled.vue"));
+const ExpressionPicker = defineAsyncComponent(() => import("@/components/expressions/ExpressionPicker.vue"));
+const CosmeticsPanel = defineAsyncComponent(() => import("./cosmetics/CosmeticsPanel.vue"));
+const { passkeyActive, autoDeleteAccountActive, ultimaActive, wardrobeActive } = storeToRefs(useFeatureFlags());
 
 // ── Ultima Upsell State ──
 const ultima = useUltimaStore();
@@ -1044,7 +1035,8 @@ function onAvatarFileSelected(event: Event) {
   const isAnimated = file.type === "image/gif" || file.type === "video/webm";
 
   if (isAnimated && !me.isPremium) {
-    scrollToUpsell();
+    if (ultimaActive.value) scrollToUpsell();
+    else toast({ title: t("expression_error_invalid_format"), variant: "destructive" });
     input.value = "";
     return;
   }
@@ -1096,7 +1088,7 @@ async function saveCustomization() {
     status.customStatus !== null ||
     status.customStatusIconId !== null;
 
-  if (hasPremiumFields && !me.isPremium) {
+  if (ultimaActive.value && hasPremiumFields && !me.isPremium) {
     scrollToUpsell();
     return;
   }
@@ -1114,10 +1106,10 @@ async function saveCustomization() {
       avatarFrameId: null,
       nickEffectId: null,
       // null leaves a field as it is and "" clears it, so an emptied status or bio is sent as "".
-      customStatus: status.customStatus,
-      customStatusIconId: status.customStatusIconId,
-      primaryColor: editPrimaryColor.value,
-      accentColor: editAccentColor.value,
+      customStatus: ultimaActive.value ? status.customStatus : null,
+      customStatusIconId: ultimaActive.value ? status.customStatusIconId : null,
+      primaryColor: ultimaActive.value ? editPrimaryColor.value : null,
+      accentColor: ultimaActive.value ? editAccentColor.value : null,
       bio: editBio.value !== (me.meProfile?.bio ?? "") ? editBio.value : null,
     });
 
@@ -1133,8 +1125,8 @@ async function saveCustomization() {
         me.meProfile.customStatusIconId = saved.customStatusIconId;
         me.meProfile.customStatusEmoji = saved.customStatusEmoji;
         me.meProfile.bio = saved.bio;
-        me.meProfile.primaryColor = editPrimaryColor.value;
-        me.meProfile.accentColor = editAccentColor.value;
+        me.meProfile.primaryColor = saved.primaryColor;
+        me.meProfile.accentColor = saved.accentColor;
       }
       loadStatusEditor(saved);
       editBio.value = saved.bio ?? "";
@@ -1240,6 +1232,7 @@ const validatePhone = computed(() => {
 
 // Auto-delete State
 const autoDeletePeriod = ref("disabled");
+const savingAutoDeletePeriod = ref(false);
 
 // OTP State
 const otpEnabled = ref(false);
@@ -1302,23 +1295,13 @@ const onProfileUpdated = () => {
 };
 
 const updateAutoDeletePeriod = async (value: string | number | bigint | Record<string, any> | null) => {
-  if (!value) return;
+  if (!value || savingAutoDeletePeriod.value) return;
 
   const stringValue = String(value);
+  if (stringValue === autoDeletePeriod.value) return;
+  if ((stringValue === "18" || stringValue === "24") && (!ultimaActive.value || !me.isPremium)) return;
 
-  // Check if premium is required for 18/24 months
-  // TODO: Add proper premium check when me.me has isPremium property
-  const isPremium = false; // Replace with actual premium check
-  if ((stringValue === "18" || stringValue === "24") && !isPremium) {
-    toast({
-      title: t("premium_required"),
-      description: t("premium_required_auto_delete"),
-      variant: "destructive",
-    });
-    autoDeletePeriod.value = "disabled";
-    return;
-  }
-
+  savingAutoDeletePeriod.value = true;
   try {
     const result = await api.securityInteraction.SetAutoDeletePeriod(
       stringValue === "disabled" ? null : parseInt(stringValue)
@@ -1334,7 +1317,6 @@ const updateAutoDeletePeriod = async (value: string | number | bigint | Record<s
           : t("auto_delete_set_to", { months: stringValue }),
       });
     } else {
-      autoDeletePeriod.value = "disabled";
       toast({
         title: t("error"),
         description: t("auto_delete_failed"),
@@ -1342,12 +1324,13 @@ const updateAutoDeletePeriod = async (value: string | number | bigint | Record<s
       });
     }
   } catch (error) {
-    autoDeletePeriod.value = "disabled";
     toast({
       title: t("error"),
       description: t("auto_delete_failed"),
       variant: "destructive",
     });
+  } finally {
+    savingAutoDeletePeriod.value = false;
   }
 };
 
@@ -1869,65 +1852,57 @@ const formatDate = (date: Date) => {
   }).format(date);
 };
 
-// Load initial data
+// Populate the editor as soon as the account is available, even while security details are loading.
+watch(() => me.me?.userId, () => {
+  editDisplayName.value = me.me?.displayName ?? "";
+}, { immediate: true });
+
+watch(() => me.meProfile?.userId, () => {
+  if (!me.meProfile) return;
+  editPrimaryColor.value = me.meProfile.primaryColor ?? null;
+  editAccentColor.value = me.meProfile.accentColor ?? null;
+  loadStatusEditor(me.meProfile);
+  editBio.value = me.meProfile.bio ?? "";
+}, { immediate: true });
+
+function applySecurityDetails(details: SecurityDetails) {
+  otpEnabled.value = details.otpEnabled;
+  passkeys.value = details.passkeys.map(pk => ({
+    id: pk.id.toString(),
+    name: pk.name,
+    createdAt: pk.createdAt.toDate(),
+  }));
+  autoDeletePeriod.value = details.autoDeletePeriod.enabled && details.autoDeletePeriod.months
+    ? details.autoDeletePeriod.months.toString()
+    : "disabled";
+  userEmail.value = details.email ?? "";
+  userPhone.value = details.phone ?? "";
+}
+
+let securitySub: { unsubscribe(): void } | null = null;
+onUnmounted(() => {
+  securitySub?.unsubscribe();
+  securitySub = null;
+  if (avatarCropSrc.value) URL.revokeObjectURL(avatarCropSrc.value);
+});
+
 onMounted(async () => {
   // Fetch Ultima pricing for upsell banner
-  if (!me.isPremium) {
+  if (ultimaActive.value && !me.isPremium) {
     ultima.fetchSubscription();
   }
 
+  let receivedUpdate = false;
+  securitySub = bus.onServerEvent<UserSecurityDetailsUpdated>("UserSecurityDetailsUpdated", (event) => {
+    if (event.userId !== me.me?.userId) return;
+    receivedUpdate = true;
+    applySecurityDetails(event.details);
+  });
   try {
-    // Load all security details in one call
     const details = await api.securityInteraction.GetSecurityDetails();
-
-    // Update all states from the response
-    otpEnabled.value = details.otpEnabled;
-
-    passkeys.value = details.passkeys.map(pk => ({
-      id: pk.id.toString(),
-      name: pk.name,
-      createdAt: pk.createdAt.toDate(),
-    }));
-
-    autoDeletePeriod.value = details.autoDeletePeriod.enabled && details.autoDeletePeriod.months
-      ? details.autoDeletePeriod.months.toString()
-      : "disabled";
-
-    userEmail.value = details.email ?? "";
-    userPhone.value = details.phone ?? "";
-
-    securitySub?.unsubscribe();
-    securitySub = bus.onServerEvent<UserSecurityDetailsUpdated>("UserSecurityDetailsUpdated", (event) => {
-      if (event.userId === me.me?.userId) {
-        otpEnabled.value = event.details.otpEnabled;
-
-        passkeys.value = event.details.passkeys.map(pk => ({
-          id: pk.id.toString(),
-          name: pk.name,
-          createdAt: pk.createdAt.toDate(),
-        }));
-
-        autoDeletePeriod.value = event.details.autoDeletePeriod.enabled && event.details.autoDeletePeriod.months
-          ? event.details.autoDeletePeriod.months.toString()
-          : "disabled";
-
-        userEmail.value = event.details.email ?? "";
-        userPhone.value = event.details.phone ?? "";
-      }
-    });
+    if (securitySub && !receivedUpdate) applySecurityDetails(details);
   } catch (error) {
     console.error("Failed to load profile settings:", error);
-  }
-
-  // Initialize customization values from profile
-  if (me.meProfile) {
-    editPrimaryColor.value = me.meProfile.primaryColor ?? null;
-    editAccentColor.value = me.meProfile.accentColor ?? null;
-    loadStatusEditor(me.meProfile);
-    editBio.value = me.meProfile.bio ?? "";
-  }
-  if (me.me) {
-    editDisplayName.value = me.me.displayName;
   }
 });
 </script>

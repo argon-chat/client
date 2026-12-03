@@ -67,7 +67,7 @@
           <h3 class="text-lg font-semibold">{{ t("server_statistics") }}</h3>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="grid grid-cols-2 gap-3" :class="features.boostsActive ? 'sm:grid-cols-4' : 'sm:grid-cols-3'">
           <div class="stat-tile">
             <UsersIcon class="w-4 h-4 text-muted-foreground" />
             <span class="stat-value">{{ stats ? stats.memberCount : "—" }}</span>
@@ -83,7 +83,7 @@
             <span class="stat-value">{{ stats ? stats.channelCount : "—" }}</span>
             <span class="stat-label">{{ t("channels") }}</span>
           </div>
-          <div class="stat-tile">
+          <div v-if="features.boostsActive" class="stat-tile">
             <RocketIcon class="w-4 h-4 text-violet-400" />
             <span class="stat-value">{{ currentSpace.boostCount }} · L{{ currentSpace.boostLevel }}</span>
             <span class="stat-label">{{ t("boosts") }}</span>
@@ -96,7 +96,7 @@
       </div>
 
       <!-- Appearance card -->
-      <div class="setting-card space-y-4">
+      <div v-if="features.boostsActive" class="setting-card space-y-4">
         <div class="flex items-center gap-2">
           <SlidersHorizontalIcon class="w-5 h-5" />
           <h3 class="text-lg font-semibold">{{ t("appearance") }}</h3>
@@ -219,6 +219,7 @@ import { usePoolStore } from "@/store/data/poolStore";
 import { useSpaceStore } from "@/store/data/serverStore";
 import { usePexStore } from "@/store/data/permissionStore";
 import { useLocale } from "@/store/system/localeStore";
+import { useFeatureFlags } from "@/store/features/featureFlagsStore";
 import { useApi } from "@/store/system/apiStore";
 import { useToast } from "@argon/ui/toast";
 import { useLiveQuery } from "@/composables/useLiveQuery";
@@ -226,6 +227,7 @@ import { db } from "@/store/db/dexie";
 import { spaceManageErrorKey, spaceManageRefusal } from "@/lib/refusals";
 
 const { t } = useLocale();
+const features = useFeatureFlags();
 const pool = usePoolStore();
 const spaces = useSpaceStore();
 const pex = usePexStore();

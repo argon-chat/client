@@ -64,8 +64,9 @@ export const useMe = defineStore("me", () => {
   const ultimaStore = useUltimaStore();
 
   const isPremium = computed(() =>
-    ultimaStore.isSubscribed ||
-    ((me.value?.flags ?? 0) & UserFlag.PREMIUM) !== 0
+    featureFlags.ultimaActive && (
+      ultimaStore.isSubscribed || ((me.value?.flags ?? 0) & UserFlag.PREMIUM) !== 0
+    )
   );
 
   const preferredStatus = useLocalStorage<UserStatus>(
@@ -303,7 +304,7 @@ export const useMe = defineStore("me", () => {
     // Density is feature-flagged — re-apply now that flags are known so a
     // flag-enabled user's saved density takes effect (default stays comfortable).
     try { useTheme().applyAppearanceSettings(); } catch { /* theme not ready */ }
-    await ultimaStore.init();
+    if (featureFlags.ultimaActive || featureFlags.boostsActive) await ultimaStore.init();
     
     WelcomeCommanderHasReceived.value = true;
 

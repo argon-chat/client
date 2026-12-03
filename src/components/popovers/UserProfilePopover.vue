@@ -87,7 +87,7 @@
                             <div class="hero-username-row">
                                 <span class="hero-username">@{{ user.username }}</span>
                                 <TooltipProvider :delayDuration="300" :ignoreNonKeyboardFocus="true"
-                                    v-if="user && (user.flags & UserFlag.PREMIUM) !== 0">
+                                    v-if="features.ultimaActive && user && (user.flags & UserFlag.PREMIUM) !== 0">
                                     <Tooltip>
                                         <TooltipTrigger>
                                             <IconDiamondFilled class="badge-icon text-violet-400" />
@@ -239,6 +239,7 @@ import { useProfileCacheStore } from "@/store/data/profileCacheStore";
 import { db, type RealtimeUser } from "@/store/db/dexie";
 import { useMe } from "@/store/auth/meStore";
 import { useLocale } from "@/store/system/localeStore";
+import { useFeatureFlags } from "@/store/features/featureFlagsStore";
 import { persistedValue } from "@argon/storage";
 import IconCat from "@argon/assets/icons/icon_cat.svg";
 import IconCpu from "@argon/assets/icons/icon_gpu_04.svg";
@@ -410,6 +411,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useLocale();
+const features = useFeatureFlags();
 
 const getActivityIcon = (activityKind: ActivityPresenceKind) => {
   switch (activityKind) {

@@ -342,8 +342,6 @@ const nameAccentColor = computed(() => {
 
 .preview-frost {
   height: 22px;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   background: linear-gradient(
     to bottom,
     hsl(var(--card) / 0) 0%,
@@ -361,8 +359,6 @@ const nameAccentColor = computed(() => {
 
 .preview-body {
   background: hsl(var(--card) / 0.92);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
   border-bottom-left-radius: inherit;
   border-bottom-right-radius: inherit;
   padding:
@@ -391,8 +387,6 @@ const nameAccentColor = computed(() => {
   padding: 2px;
   border: 2.5px solid hsl(var(--card) / var(--card-alpha));
   background: hsl(var(--card) / 0.6);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   box-shadow: 0 3px 12px hsl(var(--background) / 0.4);
   transition: border-color 0.3s ease, box-shadow 0.3s ease;
   line-height: 0;
@@ -528,8 +522,6 @@ const nameAccentColor = computed(() => {
 
 :root:not(.dark) .preview-body {
   background: hsl(var(--card));
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 :root:not(.dark) .preview-avatar {

@@ -3,7 +3,7 @@
     <label class="cursor-pointer block w-full h-full">
       <input 
         type="file" 
-        accept="image/jpeg, image/jpg, image/png, image/gif" 
+        :accept="featureFlags.ultimaActive ? 'image/jpeg,image/jpg,image/png,image/gif' : 'image/jpeg,image/jpg,image/png'"
         class="hidden" 
         @change="onHeaderChange" 
       />
@@ -44,7 +44,7 @@
     @header-updated="handleHeaderUpdated"
   />
 
-  <BuyPremium v-model:open="showPremiumDialog" />
+  <BuyPremium v-if="featureFlags.ultimaActive && showPremiumDialog" v-model:open="showPremiumDialog" />
 </template>
 
 <script setup lang="ts">
@@ -119,8 +119,9 @@ const onHeaderChange = async (event: Event) => {
 
   const isAnimated = file.type === "image/gif";
 
-  if (isAnimated && !me.isPremium && featureFlags.ultimaActive) {
-    showPremiumDialog.value = true;
+  if (isAnimated && !me.isPremium) {
+    if (featureFlags.ultimaActive) showPremiumDialog.value = true;
+    else toast.toast({ title: t("expression_error_invalid_format"), variant: "destructive" });
     input.value = ""; 
     return;
   }

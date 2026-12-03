@@ -10,8 +10,7 @@ export const useWidgetStore = defineStore('widgets', () => {
         { i: 'active-now', x: 0, y: 0, w: 1, h: 4, minW: 1, minH: 4, maxW: 2, maxH: 8 },
         { i: 'recent-spaces', x: 0, y: 4, w: 1, h: 4, minW: 1, minH: 4, maxW: 2, maxH: 8 },
         { i: 'daily-stats', x: 1, y: 0, w: 1, h: 4, minW: 1, minH: 4, maxW: 2, maxH: 6 },
-        { i: 'level', x: 2, y: 0, w: 1, h: 1, minW: 1, minH: 1, maxW: 1, maxH: 1, isResizable: false },
-        { i: 'quick-join', x: 2, y: 1, w: 1, h: 2, minW: 1, minH: 2, maxW: 2, maxH: 4 },
+        { i: 'quick-join', x: 2, y: 0, w: 1, h: 2, minW: 1, minH: 2, maxW: 2, maxH: 4 },
     ];
 
     // Widget ids the dashboard can render. Anything else in a persisted layout (e.g. the

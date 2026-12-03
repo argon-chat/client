@@ -3,7 +3,7 @@
     <label>
       <input 
         type="file" 
-        accept="image/jpeg, image/jpg, image/png, image/gif, video/webm" 
+        :accept="featureFlags.ultimaActive ? 'image/jpeg,image/jpg,image/png,image/gif,video/webm' : 'image/jpeg,image/jpg,image/png'"
         class="hidden" 
         @change="onAvatarChange" 
       />
@@ -55,7 +55,7 @@
     @upload-end="onUploadEnd"
   />
 
-  <BuyPremium v-model:open="showPremiumDialog" />
+  <BuyPremium v-if="featureFlags.ultimaActive && showPremiumDialog" v-model:open="showPremiumDialog" />
 </template>
 
 <script setup lang="ts">
@@ -65,6 +65,7 @@ import ArgonAvatar from "../ArgonAvatar.vue";
 import AvatarCropDialog from "./AvatarCropDialog.vue";
 import BuyPremium from "../modals/BuyPremium.vue";
 import { useToast } from "@argon/ui/toast";
+import { useLocale } from "@/store/system/localeStore";
 import { useMe } from "@/store/auth/meStore";
 import { useApi } from "@/store/system/apiStore";
 import { useAvatarUpload } from "@/composables/useAvatarUpload";
@@ -84,6 +85,7 @@ defineProps<Props>();
 const emit = defineEmits<Emits>();
 
 const toast = useToast();
+const { t } = useLocale();
 const me = useMe();
 const api = useApi();
 const featureFlags = useFeatureFlags();
@@ -121,8 +123,9 @@ const onAvatarChange = async (event: Event) => {
 
   const isAnimated = file.type === "image/gif" || file.type === "video/webm";
 
-  if (isAnimated && !me.isPremium && featureFlags.ultimaActive) {
-    showPremiumDialog.value = true;
+  if (isAnimated && !me.isPremium) {
+    if (featureFlags.ultimaActive) showPremiumDialog.value = true;
+    else toast.toast({ title: t("expression_error_invalid_format"), variant: "destructive" });
     input.value = ""; 
     return;
   }

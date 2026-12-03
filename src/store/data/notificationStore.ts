@@ -4,6 +4,7 @@ import { logger } from "@argon/core";
 import { useApi } from "@/store/system/apiStore";
 import { useBus } from "@/store/realtime/busStore";
 import { useMe } from "@/store/auth/meStore";
+import { useFeatureFlags } from "@/store/features/featureFlagsStore";
 import { useChannelStore } from "@/store/data/channelStore";
 import { useFriendsStore } from "@/store/data/friendsStore";
 import { usePoolStore } from "@/store/data/poolStore";
@@ -57,6 +58,7 @@ export const useNotificationStore = defineStore("notifications", () => {
   const api = useApi();
   const bus = useBus();
   const me = useMe();
+  const features = useFeatureFlags();
   const channelStore = useChannelStore();
   const recentChats = useRecentChatsStore();
   const tone = useTone();
@@ -70,7 +72,7 @@ export const useNotificationStore = defineStore("notifications", () => {
   const notifications = ref<NotificationBadges>({ friendRequests: 0, inventory: 0, system: 0 });
   const notificationFeed = shallowRef<SystemNotificationDto[]>([]);
   const MAX_NOTIFICATION_FEED = 200;
-  const feedHasMore = ref(true);
+  const nextFeedCursor = shallowRef<IonDateTime | null>(null);
   const initialized = ref(false);
 
   /** Each visible channel's newest message id and space. */
@@ -97,6 +99,7 @@ export const useNotificationStore = defineStore("notifications", () => {
     serverDmCount.value = 0;
     notifications.value = { friendRequests: 0, inventory: 0, system: 0 };
     notificationFeed.value = [];
+    nextFeedCursor.value = null;
     channels.clear();
     spaceChannels.clear();
     acked.clear();
@@ -367,7 +370,7 @@ export const useNotificationStore = defineStore("notifications", () => {
       muteSettings.value = ms;
 
       serverDmCount.value = badges.unreadDmCount;
-      notifications.value = badges.notifications;
+      notifications.value = { ...badges.notifications, inventory: features.inventoryActive ? badges.notifications.inventory : 0 };
 
       await recalcAllSpaceBadges(badges.spaces);
       initialized.value = true;
@@ -406,6 +409,7 @@ export const useNotificationStore = defineStore("notifications", () => {
   }
 
   function handleSystemNotificationReceived(e: SystemNotificationReceived) {
+    if (e.notification.type === "item_received" && !features.inventoryActive) return;
     const feed = [e.notification, ...notificationFeed.value];
     notificationFeed.value = feed.length > MAX_NOTIFICATION_FEED ? feed.slice(0, MAX_NOTIFICATION_FEED) : feed;
 
@@ -670,13 +674,12 @@ export const useNotificationStore = defineStore("notifications", () => {
   async function loadNotificationFeed(limit: number = 25, before?: IonDateTime) {
     try {
       const items = await api.userInteraction.GetNotificationFeed(limit, before ?? null);
-      if (before) {
-        const combined = [...notificationFeed.value, ...items];
-        notificationFeed.value = combined.length > MAX_NOTIFICATION_FEED ? combined.slice(0, MAX_NOTIFICATION_FEED) : combined;
-      } else {
-        notificationFeed.value = items.length > MAX_NOTIFICATION_FEED ? items.slice(0, MAX_NOTIFICATION_FEED) : [...items];
-      }
-      feedHasMore.value = items.length >= limit;
+      const visible = items.filter(item => features.inventoryActive || item.type !== "item_received");
+      const combined = before ? [...notificationFeed.value, ...visible] : visible;
+      notificationFeed.value = combined.slice(0, MAX_NOTIFICATION_FEED);
+      // The server paginates all notification types, so even a fully hidden page has a cursor.
+      nextFeedCursor.value = items.length >= limit && combined.length < MAX_NOTIFICATION_FEED
+        ? items[items.length - 1]?.createdAt ?? null : null;
     } catch (error) {
       logger.error("[NotificationStore] Failed to load notification feed:", error);
     }
@@ -772,7 +775,7 @@ export const useNotificationStore = defineStore("notifications", () => {
     unreadDmCount,
     notifications,
     notificationFeed,
-    feedHasMore,
+    nextFeedCursor,
     initialized,
 
     // Getters

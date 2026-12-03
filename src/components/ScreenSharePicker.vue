@@ -157,7 +157,7 @@
         </DialogContent>
     </Dialog>
 
-    <BuyPremium v-model:open="showPremium" />
+    <BuyPremium v-if="premiumEnabled && showPremium" v-model:open="showPremium" />
 </template>
 
 <script setup lang="ts">

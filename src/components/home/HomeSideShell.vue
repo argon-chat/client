@@ -10,10 +10,9 @@ import {
     IconSearch,
     IconDialpad,
     IconPin,
-    IconVideo,
     IconBug,
 } from "@tabler/icons-vue";
-import { computed, onMounted, ref, onUnmounted, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, ref, onUnmounted, watch } from 'vue';
 import { useLocale } from "@/store/system/localeStore";
 import { Separator } from '@argon/ui/separator';
 import { Button as UiButton } from '@argon/ui/button';
@@ -29,7 +28,6 @@ import { useApi } from "@/store/system/apiStore";
 import type { ChatDeletedEvent } from "@argon/glue";
 import { useBus } from '@/store/realtime/busStore';
 import { DisposableBag, logger } from '@argon/core';
-import SoftphoneModal from '../modals/SoftphoneModal.vue';
 import { useNotificationStore } from '@/store/data/notificationStore';
 import { useFeatureFlags } from '@/store/features/featureFlagsStore';
 import { useConfigStore } from '@/store/ui/configStore';
@@ -37,11 +35,12 @@ import Skeleton from '@/components/shared/Skeleton.vue';
 import EmptyStateArt from '@/components/shared/EmptyStateArt.vue';
 
 const { t } = useLocale();
+const SoftphoneModal = defineAsyncComponent(() => import('../modals/SoftphoneModal.vue'));
 const { dialpadActive, dmActive, inventoryActive, notificationActive } = useFeatureFlags();
 const configStore = useConfigStore();
 const route = useRoute();
 
-const tab = defineModel<'dashboard' | 'friends' | 'notifications' | 'inventory' | 'overlayDebug' | 'nv12Debug'>('tab', {
+const tab = defineModel<'dashboard' | 'friends' | 'notifications' | 'inventory' | 'overlayDebug'>('tab', {
     default: 'dashboard'
 });
 
@@ -57,7 +56,7 @@ const softphoneOpened = ref(false);
 const searchQuery = ref('');
 
 const emit = defineEmits<{
-    (e: 'select', tab: 'dashboard' | 'friends' | 'notifications' | 'inventory' | 'overlayDebug' | 'nv12Debug'): void;
+    (e: 'select', tab: 'dashboard' | 'friends' | 'notifications' | 'inventory' | 'overlayDebug'): void;
 }>();
 
 // --- Chat lists ---
@@ -223,7 +222,7 @@ onUnmounted(() => {
 
 // --- Nav items ---
 interface NavItem {
-    key: 'dashboard' | 'friends' | 'inventory' | 'notifications' | 'overlayDebug' | 'nv12Debug';
+    key: 'dashboard' | 'friends' | 'inventory' | 'notifications' | 'overlayDebug';
     icon: any;
     label: string;
     badge: number;
@@ -236,7 +235,6 @@ const navItems = computed<NavItem[]>(() => [
     { key: 'inventory', icon: IconBoxMultiple, label: t('inventory'), badge: inventoryBadge.value, visible: inventoryActive },
     { key: 'notifications', icon: IconBell, label: t('notifications'), badge: 0, visible: notificationActive },
     { key: 'overlayDebug', icon: IconBug, label: 'Overlay Debug', badge: 0, visible: configStore.devModeEnabled },
-    { key: 'nv12Debug', icon: IconVideo, label: 'NV12 Debug', badge: 0, visible: configStore.devModeEnabled },
 ]);
 </script>
 
@@ -358,7 +356,7 @@ const navItems = computed<NavItem[]>(() => [
         <!-- Control + User bars -->
         <ControlBar />
         <UserBar />
-        <SoftphoneModal v-model:open="softphoneOpened" />
+        <SoftphoneModal v-if="dialpadActive && softphoneOpened" v-model:open="softphoneOpened" />
 
         <!-- Second click for the actions that are not undone by a second click -->
         <Dialog :open="pendingConfirm !== null" @update:open="(open) => { if (!open) pendingConfirm = null; }">

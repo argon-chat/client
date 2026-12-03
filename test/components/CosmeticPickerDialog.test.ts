@@ -49,6 +49,7 @@ vi.mock("@/store/system/apiStore", () => ({
   }),
 }));
 vi.mock("@/store/auth/meStore", () => ({ useMe: () => h.me }));
+vi.mock("@/store/features/featureFlagsStore", () => ({ useFeatureFlags: () => ({ wardrobeActive: true }) }));
 vi.mock("@/store/data/profileCacheStore", () => ({
   useProfileCacheStore: () => ({ updateCosmetics: async () => {} }),
 }));

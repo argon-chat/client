@@ -1,5 +1,4 @@
 import { Subject, BehaviorSubject, type Subscription } from "rxjs";
-import { v4 } from "uuid";
 import { ref, type Ref } from "vue";
 import { logger, Disposable } from "@argon/core";
 import { NoiseSuppressor, type NoiseSuppressionMode, type NoiseSuppressorUrlSource } from "./NoiseSuppressor";
@@ -65,8 +64,6 @@ export interface DeviceInfo {
 export interface RemoteAudioGraphOptions {
   /** The MediaStreamTrack from remote participant */
   track: MediaStreamTrack;
-  /** Label for this audio source (e.g., participant name) */
-  label?: string;
   /** Initial volume (0-200), default 100 */
   initialVolume?: number;
   /** Whether headphones are muted (applies 0 volume) */
@@ -83,8 +80,6 @@ export interface RemoteAudioGraphOptions {
 }
 
 export interface RemoteAudioGraph {
-  /** Unique ID for this audio graph */
-  graphId: string;
   /** The gain node for volume control */
   gainNode: GainNode;
   /** Set volume (0-200) */
@@ -93,13 +88,6 @@ export interface RemoteAudioGraph {
   getVolume: () => number;
   /** Dispose the audio graph */
   dispose: () => void;
-}
-
-/** Info about a tracked remote audio graph */
-export interface RemoteAudioGraphInfo {
-  label: string;
-  volume: number;
-  speaking: boolean;
 }
 
 export interface IAudioManagement {
@@ -181,7 +169,6 @@ export interface IAudioManagement {
   onOutputMutedChanged(on: (muted: boolean) => void): Subscription;
   onDevicesChanged(on: (devices: MediaDeviceInfo[]) => void): Subscription;
   onInputLevelChanged(on: (level: number) => void): Subscription;
-  onOutputLevelChanged(on: (level: number) => void): Subscription;
   onOutputLevelStereoChanged(callback: (left: number, right: number) => void): { dispose: () => void };
   onAudioDeviceError(on: (error: AudioDeviceErrorEvent) => void): Subscription;
   
@@ -202,22 +189,10 @@ export interface IAudioManagement {
   getVoiceBus(): GainNode;
   setVoiceBusGain(gain: number, rampSeconds?: number): void;
 
-  // Level reporting
-  reportOutputLevel(level: number): void;
-  
-  // State
-  isVirtualStreamInitialized(): boolean;
-  isVirtualOutputInitialized(): boolean;
-  
   // Worklets
   addWorkletModule(workletPath: WorkletPath, name: WorkletId): Promise<void>;
   getOrCreateWorkletModule(name: WorkletId, options: AudioWorkletNodeOptions): Promise<Disposable<AudioProcessorNode>>;
   workletBranchByOrderConnect(worklets: AudioProcessorNode[]): void;
-  getActiveWorklets(): Map<string, AudioProcessorNode>;
-  
-  // Audio graph inspection
-  getRemoteAudioGraphs(): Map<string, RemoteAudioGraphInfo>;
-  getMediaElements(): Set<HTMLMediaElement>;
   
   // Lifecycle
   dispose(): void;
@@ -238,19 +213,13 @@ export interface AudioManagerConfig {
    * Enable on macOS so the OS "microphone in use" state isn't held while idle.
    */
   releaseInputWhenIdle?: boolean;
-  /**
-   * Watch the DOM for <audio> elements created outside this manager and log them.
-   * Debug aid only: it installs a subtree MutationObserver on document.body that runs
-   * querySelectorAll('audio') on every inserted node for the whole session. Default: false.
-   */
-  monitorAudioElements?: boolean;
   /** URLs for noise suppressor worklets and WASM binaries (resolved via ?url imports) */
   noiseSuppressorUrls?: NoiseSuppressorUrlSource;
 }
 
 export class AudioManagement implements IAudioManagement {
   private audioCtx: AudioContext;
-  private worklets = new Map<string, AudioProcessorNode>();
+  private worklets = new Set<AudioProcessorNode>();
   private workletPaths = new Map<WorkletId, WorkletPath>();
   private mediaElements = new Set<HTMLMediaElement>();
 
@@ -282,7 +251,6 @@ export class AudioManagement implements IAudioManagement {
   private outputMuted$ = new BehaviorSubject<boolean>(false);
   private devices$ = new Subject<MediaDeviceInfo[]>();
   private inputLevel$ = new BehaviorSubject<number>(0);
-  private outputLevel$ = new BehaviorSubject<number>(0);
   private audioDeviceError$ = new Subject<AudioDeviceErrorEvent>();
 
   private config: Required<Omit<AudioManagerConfig, 'noiseSuppressorUrls'>> & Pick<AudioManagerConfig, 'noiseSuppressorUrls'>;
@@ -303,7 +271,6 @@ export class AudioManagement implements IAudioManagement {
   private disposed = false;
   
   // Virtual output stream architecture
-  private outputAnalyserNode: AnalyserNode | null = null;
   private outputAnalyserLeft: AnalyserNode | null = null;
   private outputAnalyserRight: AnalyserNode | null = null;
   private outputSplitter: ChannelSplitterNode | null = null;
@@ -314,8 +281,6 @@ export class AudioManagement implements IAudioManagement {
   private virtualOutputInitialized = false;
   private outputLevelAnimationFrame: number | null = null;
   private outputStereoCallbacks: Set<(left: number, right: number) => void> = new Set();
-  /** Mono output-level subscribers; the analyser loop runs only while someone listens. */
-  private outputLevelListeners = 0;
   
   // Input level monitoring
   private inputLevelMonitorDisposable: Disposable<AudioProcessorNode> | null = null;
@@ -327,12 +292,6 @@ export class AudioManagement implements IAudioManagement {
   // The last device list that named its devices (see readDevices).
   private knownDevices: MediaDeviceInfo[] = [];
   
-  // Audio element monitoring
-  private audioElementObserver: MutationObserver | null = null;
-  private trackedAudioElements = new WeakSet<HTMLAudioElement>();
-  
-  // Remote audio graphs tracking
-  private remoteAudioGraphs = new Map<string, { label: string; volume: number; speaking: boolean }>();
   private remoteAudioGraphDisposers = new Set<() => void>();
 
   // Noise suppression
@@ -351,7 +310,6 @@ export class AudioManagement implements IAudioManagement {
       enableInputLevelMonitoring: config.enableInputLevelMonitoring ?? false,
       autoInitialize: config.autoInitialize ?? true,
       releaseInputWhenIdle: config.releaseInputWhenIdle ?? false,
-      monitorAudioElements: config.monitorAudioElements ?? false,
     };
     this.audioCtx = new AudioContext({ sampleRate: this.config.sampleRate });
     if (config.noiseSuppressorUrls) {
@@ -362,8 +320,6 @@ export class AudioManagement implements IAudioManagement {
     this.validateAndAdaptConfig();
     this.loadSavedSettings();
     this.setupDeviceChangeListener();
-    // Opt-in: the observer only logs and costs a querySelectorAll per DOM insert.
-    if (this.config.monitorAudioElements) this.setupAudioElementMonitor();
     
     // Initialize virtual output stream (synchronous, no permissions needed)
     this.initVirtualOutputStream();
@@ -395,7 +351,6 @@ export class AudioManagement implements IAudioManagement {
     this.outputMuted$.complete();
     this.devices$.complete();
     this.inputLevel$.complete();
-    this.outputLevel$.complete();
     this.audioDeviceError$.complete();
 
     // Remove device change listener
@@ -405,12 +360,6 @@ export class AudioManagement implements IAudioManagement {
     if (this.deviceChangeTimer) {
       clearTimeout(this.deviceChangeTimer);
       this.deviceChangeTimer = null;
-    }
-    
-    // Cleanup audio element observer
-    if (this.audioElementObserver) {
-      this.audioElementObserver.disconnect();
-      this.audioElementObserver = null;
     }
     
     // Cleanup input level monitor
@@ -451,19 +400,17 @@ export class AudioManagement implements IAudioManagement {
     this.voiceBusNode?.disconnect();
     this.voiceBusNode = null;
     this.masterGainNode?.disconnect();
-    this.outputAnalyserNode?.disconnect();
     this.outputAnalyserLeft?.disconnect();
     this.outputAnalyserRight?.disconnect();
     this.outputSplitter?.disconnect();
     this.masterGainNode = null;
-    this.outputAnalyserNode = null;
     this.outputAnalyserLeft = null;
     this.outputAnalyserRight = null;
     this.outputSplitter = null;
     this.outputStereoCallbacks.clear();
     this.virtualOutputInitialized = false;
     
-    for (const worklet of this.worklets.values()) {
+    for (const worklet of this.worklets) {
       worklet.port.close();
       worklet.disconnect();
     }
@@ -549,77 +496,6 @@ export class AudioManagement implements IAudioManagement {
   }
 
   // ==================== DEVICE MANAGEMENT ====================
-
-  private setupAudioElementMonitor() {
-    // Scan for existing audio elements
-    document.querySelectorAll('audio').forEach(audio => {
-      this.trackAudioElement(audio as HTMLAudioElement, 'existing');
-    });
-    
-    // Watch for new audio elements
-    this.audioElementObserver = new MutationObserver((mutations) => {
-      for (const mutation of mutations) {
-        for (const node of mutation.addedNodes) {
-          if (node instanceof HTMLAudioElement) {
-            this.trackAudioElement(node, 'added');
-          }
-          // Also check children of added nodes
-          if (node instanceof HTMLElement) {
-            node.querySelectorAll('audio').forEach(audio => {
-              this.trackAudioElement(audio as HTMLAudioElement, 'added-child');
-            });
-          }
-        }
-        for (const node of mutation.removedNodes) {
-          if (node instanceof HTMLAudioElement) {
-            logger.warn('[AudioManagement] 🔇 Audio element removed:', {
-              src: node.src || node.currentSrc,
-              id: node.id,
-            });
-          }
-        }
-      }
-    });
-    
-    this.audioElementObserver.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-    
-    logger.info('[AudioManagement] 👀 Audio element monitor started');
-  }
-  
-  private trackAudioElement(audio: HTMLAudioElement, source: string) {
-    if (this.trackedAudioElements.has(audio)) return;
-    if (this.mediaElements.has(audio)) return; // Ignore our own elements
-    
-    this.trackedAudioElements.add(audio);
-    
-    const info = {
-      source,
-      src: audio.src || audio.currentSrc || '<no src>',
-      id: audio.id || '<no id>',
-      className: audio.className || '<no class>',
-      autoplay: audio.autoplay,
-      muted: audio.muted,
-      volume: audio.volume,
-      paused: audio.paused,
-    };
-    
-    logger.warn('[AudioManagement] 🔊 External <audio> detected:', info);
-    console.warn('🔊 EXTERNAL AUDIO ELEMENT:', audio, info);
-    
-    // Track state changes
-    audio.addEventListener('play', () => {
-      logger.warn('[AudioManagement] 🔊 External audio PLAY:', audio.src || audio.currentSrc);
-    });
-    audio.addEventListener('pause', () => {
-      logger.info('[AudioManagement] 🔇 External audio PAUSE:', audio.src || audio.currentSrc);
-    });
-    audio.addEventListener('loadstart', () => {
-      logger.warn('[AudioManagement] 🔊 External audio LOADSTART:', audio.src || audio.currentSrc);
-    });
-  }
 
   private setupDeviceChangeListener() {
     // A headset coming or going arrives as a burst of changes, one per endpoint, and a list read
@@ -1344,7 +1220,7 @@ export class AudioManagement implements IAudioManagement {
   /**
    * Initialize the virtual output stream.
    * This creates a permanent audio pipeline:
-   * masterGainNode -> analyser -> destination
+   * masterGainNode -> destination, with a separate stereo meter for audio settings.
    * 
    * All sounds should connect to getOutputDestination() to respect volume/mute settings.
    * Output device is changed via AudioContext.setSinkId() (Chrome 110+).
@@ -1353,12 +1229,6 @@ export class AudioManagement implements IAudioManagement {
     if (this.virtualOutputInitialized) return;
     
     const ctx = this.audioCtx;
-    
-    // Create analyser node for output level monitoring (mono, for backward compatibility)
-    this.outputAnalyserNode = ctx.createAnalyser();
-    this.outputAnalyserNode.fftSize = 256;
-    this.outputAnalyserNode.smoothingTimeConstant = 0.3;
-    this.outputAnalyserNode.connect(ctx.destination);
     
     // Create stereo analysers for left/right channel monitoring
     this.outputSplitter = ctx.createChannelSplitter(2);
@@ -1375,7 +1245,7 @@ export class AudioManagement implements IAudioManagement {
     
     // Create master gain node for volume control
     this.masterGainNode = ctx.createGain();
-    this.masterGainNode.connect(this.outputAnalyserNode);
+    this.masterGainNode.connect(ctx.destination);
     this.masterGainNode.connect(this.outputSplitter);
     this.applyOutputVolume();
 
@@ -1398,8 +1268,7 @@ export class AudioManagement implements IAudioManagement {
   }
 
   private syncOutputLevelMonitoring(): void {
-    const wanted = this.outputLevelListeners > 0 || this.outputStereoCallbacks.size > 0;
-    if (wanted) this.startOutputLevelMonitoring();
+    if (this.outputStereoCallbacks.size) this.startOutputLevelMonitoring();
     else this.stopOutputLevelMonitoring();
   }
 
@@ -1411,14 +1280,12 @@ export class AudioManagement implements IAudioManagement {
   }
 
   private startOutputLevelMonitoring(): void {
-    if (this.outputLevelAnimationFrame || !this.outputAnalyserNode) return;
-    
-    const analyser = this.outputAnalyserNode;
     const analyserLeft = this.outputAnalyserLeft;
     const analyserRight = this.outputAnalyserRight;
-    const dataArray = new Uint8Array(analyser.frequencyBinCount);
-    const dataArrayLeft = analyserLeft ? new Uint8Array(analyserLeft.frequencyBinCount) : null;
-    const dataArrayRight = analyserRight ? new Uint8Array(analyserRight.frequencyBinCount) : null;
+    if (this.outputLevelAnimationFrame || !analyserLeft || !analyserRight) return;
+
+    const dataArrayLeft = new Uint8Array(analyserLeft.frequencyBinCount);
+    const dataArrayRight = new Uint8Array(analyserRight.frequencyBinCount);
     
     const calculateLevel = (arr: Uint8Array): number => {
       let sum = 0;
@@ -1430,34 +1297,16 @@ export class AudioManagement implements IAudioManagement {
     };
     
     const updateLevel = () => {
-      // Mono level (backward compatibility)
-      analyser.getByteFrequencyData(dataArray);
-      const level = calculateLevel(dataArray);
-      this.outputLevel$.next(Math.round(level));
-      
-      // Stereo levels
-      if (analyserLeft && analyserRight && dataArrayLeft && dataArrayRight && this.outputStereoCallbacks.size > 0) {
-        analyserLeft.getByteFrequencyData(dataArrayLeft);
-        analyserRight.getByteFrequencyData(dataArrayRight);
-        const leftLevel = Math.round(calculateLevel(dataArrayLeft));
-        const rightLevel = Math.round(calculateLevel(dataArrayRight));
-        
-        for (const callback of this.outputStereoCallbacks) {
-          callback(leftLevel, rightLevel);
-        }
-      }
-      
+      if (!this.outputStereoCallbacks.size) return;
       this.outputLevelAnimationFrame = requestAnimationFrame(updateLevel);
+      analyserLeft.getByteFrequencyData(dataArrayLeft);
+      analyserRight.getByteFrequencyData(dataArrayRight);
+      const leftLevel = Math.round(calculateLevel(dataArrayLeft));
+      const rightLevel = Math.round(calculateLevel(dataArrayRight));
+      for (const callback of this.outputStereoCallbacks) callback(leftLevel, rightLevel);
     };
     
     this.outputLevelAnimationFrame = requestAnimationFrame(updateLevel);
-  }
-
-  /**
-   * Check if virtual output stream is initialized
-   */
-  isVirtualOutputInitialized(): boolean {
-    return this.virtualOutputInitialized;
   }
 
   /**
@@ -1498,17 +1347,6 @@ export class AudioManagement implements IAudioManagement {
     return this.inputLevel$.subscribe(on);
   }
 
-  onOutputLevelChanged(on: (level: number) => void): Subscription {
-    this.outputLevelListeners++;
-    this.syncOutputLevelMonitoring();
-    const sub = this.outputLevel$.subscribe(on);
-    sub.add(() => {
-      this.outputLevelListeners = Math.max(0, this.outputLevelListeners - 1);
-      this.syncOutputLevelMonitoring();
-    });
-    return sub;
-  }
-
   onAudioDeviceError(on: (error: AudioDeviceErrorEvent) => void): Subscription {
     return this.audioDeviceError$.subscribe(on);
   }
@@ -1535,20 +1373,6 @@ export class AudioManagement implements IAudioManagement {
     }
   }
 
-  /**
-   * Report output level (called by external audio playback systems)
-   */
-  reportOutputLevel(level: number): void {
-    this.outputLevel$.next(level);
-  }
-
-  /**
-   * Check if virtual input stream is initialized
-   */
-  isVirtualStreamInitialized(): boolean {
-    return this.virtualStreamInitialized;
-  }
-
   // ==================== MEDIA ELEMENTS ====================
 
   private async applySinkIdToElement(el: HTMLMediaElement) {
@@ -1568,7 +1392,6 @@ export class AudioManagement implements IAudioManagement {
   ): Promise<Disposable<HTMLAudioElement>> {
     const el = document.createElement("audio");
     el.autoplay = true;
-    el.dataset.weakSlaveTrack = v4();
     if (stream) el.srcObject = stream;
     
     // Apply current volume
@@ -1593,7 +1416,6 @@ export class AudioManagement implements IAudioManagement {
     const el = document.createElement("video");
     el.autoplay = true;
     el.playsInline = true;
-    el.dataset.weakSlaveTrack = v4();
     
     // Apply current volume
     el.volume = this.outputMuted.value ? 0 : this.outputVolume.value / 100;
@@ -1622,7 +1444,6 @@ export class AudioManagement implements IAudioManagement {
   createRemoteAudioGraph(options: RemoteAudioGraphOptions): RemoteAudioGraph {
     const {
       track,
-      label = 'Remote Audio',
       initialVolume = 100,
       isMutedAll = false,
       onSpeakingChange,
@@ -1630,12 +1451,8 @@ export class AudioManagement implements IAudioManagement {
       destination = this.getVoiceBus(),
     } = options;
 
-    const graphId = v4();
     const ctx = this.getCurrentAudioContext();
     const mediaStream = new MediaStream([track]);
-
-    // Register this graph
-    this.remoteAudioGraphs.set(graphId, { label, volume: initialVolume, speaking: false });
 
     // Create hidden audio element for playback (needed for some browsers)
     const el = document.createElement('audio');
@@ -1643,7 +1460,6 @@ export class AudioManagement implements IAudioManagement {
     el.muted = true; // Muted because we route through Web Audio API
     el.style.display = 'none';
     el.srcObject = mediaStream;
-    el.dataset.weakSlaveTrack = v4();
     document.body.appendChild(el);
     this.mediaElements.add(el);
 
@@ -1700,9 +1516,6 @@ export class AudioManagement implements IAudioManagement {
 
       if (newState !== speakingState) {
         speakingState = newState;
-        // Update tracking
-        const graphInfo = this.remoteAudioGraphs.get(graphId);
-        if (graphInfo) graphInfo.speaking = speakingState;
         onSpeakingChange?.(speakingState);
       }
 
@@ -1719,9 +1532,6 @@ export class AudioManagement implements IAudioManagement {
       deafened = false;
       currentVolume = volume;
       applyVolume(volume);
-      // Update tracking
-      const graphInfo = this.remoteAudioGraphs.get(graphId);
-      if (graphInfo) graphInfo.volume = volume;
     };
 
     const getVolume = () => currentVolume;
@@ -1734,8 +1544,6 @@ export class AudioManagement implements IAudioManagement {
         cancelAnimationFrame(rafId);
         rafId = null;
       }
-      // Remove from tracking
-      this.remoteAudioGraphs.delete(graphId);
       try {
         gainNode.disconnect();
         analyser.disconnect();
@@ -1752,7 +1560,6 @@ export class AudioManagement implements IAudioManagement {
     this.remoteAudioGraphDisposers.add(dispose);
 
     return {
-      graphId,
       gainNode,
       setVolume,
       getVolume,
@@ -2113,13 +1920,12 @@ export class AudioManagement implements IAudioManagement {
     }
 
     const node = createAudioProcessor(ctx, name, options);
-    const uniqueId = `${name}-${v4()}`;
-    this.worklets.set(uniqueId, node);
+    this.worklets.add(node);
 
     const disposable = new Disposable<AudioProcessorNode>(node, async (node) => {
       node.port.close();
       node.disconnect();
-      this.worklets.delete(uniqueId);
+      this.worklets.delete(node);
     });
     return disposable;
   }
@@ -2130,21 +1936,4 @@ export class AudioManagement implements IAudioManagement {
     }
   }
 
-  getActiveWorklets(): Map<string, AudioProcessorNode> {
-    return new Map(this.worklets);
-  }
-
-  /**
-   * Get all tracked remote audio graphs
-   */
-  getRemoteAudioGraphs(): Map<string, { label: string; volume: number; speaking: boolean }> {
-    return new Map(this.remoteAudioGraphs);
-  }
-
-  /**
-   * Get all tracked media elements
-   */
-  getMediaElements(): Set<HTMLMediaElement> {
-    return new Set(this.mediaElements);
-  }
 }

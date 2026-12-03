@@ -83,7 +83,6 @@ import { IconEdit, IconRefresh } from '@tabler/icons-vue';
 import ActiveNowWidget from '@/components/home/widgets/ActiveNowWidget.vue';
 import RecentSpacesWidget from '@/components/home/widgets/RecentSpacesWidget.vue';
 import DailyStatsWidget from '@/components/home/widgets/DailyStatsWidget.vue';
-import LevelWidget from '@/components/home/widgets/LevelWidget.vue';
 import QuickJoinWidget from '@/components/home/widgets/QuickJoinWidget.vue';
 
 const { t } = useLocale();
@@ -137,7 +136,6 @@ const getWidgetComponent = (widgetId: string | number) => {
         'active-now': ActiveNowWidget,
         'recent-spaces': RecentSpacesWidget,
         'daily-stats': DailyStatsWidget,
-        'level': LevelWidget,
         'quick-join': QuickJoinWidget,
     };
     return components[id];

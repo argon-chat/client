@@ -1,5 +1,6 @@
 import { computed } from 'vue';
 import { useNotificationStore } from '@/store/data/notificationStore';
+import { useFeatureFlags } from '@/store/features/featureFlagsStore';
 
 /**
  * Legacy composable — proxies to useNotificationStore.
@@ -7,6 +8,7 @@ import { useNotificationStore } from '@/store/data/notificationStore';
  */
 export function useNotifications() {
     const store = useNotificationStore();
+    const features = useFeatureFlags();
 
     const pendingFriendRequestsCount = computed(() => store.notifications.friendRequests);
     const newInventoryItemsCount = computed(() => store.notifications.inventory);
@@ -21,6 +23,7 @@ export function useNotifications() {
     }
 
     async function markInventoryItemSeen(instanceId: string) {
+        if (!features.inventoryActive) return;
         const { useApi } = await import('@/store/system/apiStore');
         const api = useApi();
         await api.inventoryInteraction.MarkSeen([instanceId]);
