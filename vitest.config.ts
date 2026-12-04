@@ -51,7 +51,7 @@ export default defineConfig({
       {
         plugins: [vue(vueOptions), native],
         resolve: {
-          alias: { "@": path.resolve(__dirname, "./src") },
+          alias: { "@": path.resolve(__dirname, "./src"), "@argon/sentry": path.resolve(__dirname, "./src/lib/telemetry/sentry.ts") },
         },
         test: {
           name: "app",
@@ -68,7 +68,7 @@ export default defineConfig({
       {
         plugins: [vue(vueOptions), native],
         resolve: {
-          alias: { "@": path.resolve(__dirname, "./src") },
+          alias: { "@": path.resolve(__dirname, "./src"), "@argon/sentry": path.resolve(__dirname, "./src/lib/telemetry/sentry.ts") },
         },
         // The app's stylesheet, so what is laid out is what the app lays out.
         css: { postcss: { plugins: [tailwind(), autoprefixer()] } },

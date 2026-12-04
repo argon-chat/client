@@ -72,7 +72,7 @@ import { Button } from '@argon/ui/button'
 import { Label } from '@argon/ui/label'
 import { ref, watch } from 'vue'
 import { useLocale } from '@/store/system/localeStore'
-import { captureFeedback } from "@sentry/vue";
+import { captureFeedback } from "@argon/sentry";
 import { metrics } from "@/lib/telemetry/metrics";
 import { useMe } from '@/store/auth/meStore'
 

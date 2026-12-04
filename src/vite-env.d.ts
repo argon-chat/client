@@ -11,4 +11,6 @@ interface ImportMetaEnv {
   readonly ARGON_NO_WASM?: boolean;
   /** Set when the Windows client is compiled to a native application image. */
   readonly ARGON_NATIVE_AOT?: boolean;
+  /** Sentry environment of a Skathi build; every Skathi build is `MODE` production, dev builds included. */
+  readonly ARGON_SENTRY_ENV?: string;
 }

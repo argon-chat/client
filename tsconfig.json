@@ -10,7 +10,8 @@
 	],
 	"compilerOptions": {
 		"paths": {
-			"@/*": ["./src/*"]
+			"@/*": ["./src/*"],
+			"@argon/sentry": ["./src/lib/telemetry/sentry.ts"]
 		}
 	}
 }

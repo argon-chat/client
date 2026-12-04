@@ -1,5 +1,5 @@
 import { logger } from "@argon/core";
-import { setUser } from "@sentry/vue";
+import { setUser } from "@argon/sentry";
 import { useLocalStorage } from "@vueuse/core";
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";

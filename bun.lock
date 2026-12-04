@@ -304,10 +304,6 @@
     "vue-demi",
     "@sentry/cli",
   ],
-  "patchedDependencies": {
-    "@sentry/browser@10.73.0": "patches/sentry-browser-wasm-exceptions.patch",
-    "@sentry/core@10.73.0": "patches/sentry-core-wasm-exceptions.patch",
-  },
   "overrides": {
     "reka-ui": "^2.10.1",
     "vue": "^3.5.40",

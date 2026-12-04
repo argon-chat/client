@@ -18,7 +18,7 @@
  * - Every failure path records the same metric as the success path with `result: "failed"` and an
  *   `error` kind, so a rate is one query rather than two metrics stitched together.
  */
-import * as Sentry from "@sentry/vue";
+import * as Sentry from "@argon/sentry";
 import { isWeb } from "@/lib/platform";
 
 export type MetricAttributeValue = string | number | boolean;

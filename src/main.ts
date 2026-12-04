@@ -17,7 +17,7 @@ import "@argon/glue";
 
 import tailwindColorMap from "../tailwind-colors.json";
 
-import * as Sentry from "@sentry/vue";
+import { initSentry } from "@argon/sentry";
 import App from "./App.vue";
 import router from "./router";
 
@@ -77,120 +77,12 @@ const app = createApp(App);
 app.use(i18n);
 
 // Catch errors the <ErrorBoundary> can't (async, event handlers, watchers).
-// Set before Sentry.init so Sentry's Vue handler chains to this one.
+// Set before initSentry so Sentry's Vue handler chains to this one.
 app.config.errorHandler = (err, _instance, info) => {
   console.error(`[vue:errorHandler] ${info}`, err);
 };
 
-// Per-fingerprint budget for Sentry events: at most this many identical messages per window.
-const EVENT_BUDGET = 5;
-const EVENT_WINDOW_MS = 60_000;
-const eventCounts = new Map<string, { windowStart: number; count: number }>();
-function isRateLimited(event: Sentry.ErrorEvent): boolean {
-  const first = event.exception?.values?.[0];
-  const key = `${first?.type ?? event.level ?? ""}:${first?.value ?? event.message ?? ""}`.slice(0, 200);
-  if (!key.trim()) return false;
-  const now = Date.now();
-  const slot = eventCounts.get(key);
-  if (!slot || now - slot.windowStart > EVENT_WINDOW_MS) {
-    if (eventCounts.size > 200) eventCounts.clear();
-    eventCounts.set(key, { windowStart: now, count: 1 });
-    return false;
-  }
-  slot.count++;
-  return slot.count > EVENT_BUDGET;
-}
-
-Sentry.init({
-  app,
-  dsn: "https://9d074ba73b580b47cdcc16adf72f523d@sentry.argon.gl/22",
-  integrations: [
-    // Errors and metrics only under Skathi. Replay's rrweb needs a full DOM and CSSOM to
-    // mirror, feedback draws its widget through the DOM, and tracing instruments navigation and
-    // fetch timing the host does not report. Skathi's client-gap.md §4, "Sentry".
-    ...(isSk ? [] : [
-      Sentry.browserTracingIntegration({ router }),
-      Sentry.replayIntegration({
-        maskAllText: false,
-        mask: [".privacy-mask"],
-        blockAllMedia: true,
-        maskAllInputs: true
-      }),
-    ]),
-    Sentry.captureConsoleIntegration({
-      levels: ['error'],
-    }),
-    Sentry.contextLinesIntegration(),
-    Sentry.httpClientIntegration(),
-    ...(isSk ? [] : [
-      Sentry.feedbackIntegration({
-        colorScheme: "dark",
-        autoInject: false,
-      }),
-    ]),
-    Sentry.createSentryPiniaPlugin({
-      attachPiniaState: false,
-      addBreadcrumbs: false,
-      actionTransformer: () => null,
-      stateTransformer: () => null,
-    })
-  ],
-  // Product metrics (Sentry.metrics.count/gauge/distribution). The catalogue and the rules for
-  // names and attributes live in src/lib/telemetry/metrics.ts — go through it, never call
-  // Sentry.metrics directly. Environment/release/user are attached by the SDK.
-  enableMetrics: true,
-  beforeSendMetric(metric) {
-    // Belt and braces: attributes are meant to be low-cardinality labels, so anything that looks
-    // like free text or an identifier is cut down before it leaves the app.
-    if (metric.attributes) {
-      for (const [key, value] of Object.entries(metric.attributes)) {
-        if (typeof value === "string" && value.length > 64) metric.attributes[key] = value.slice(0, 64);
-      }
-    }
-    return metric;
-  },
-  // Sampled, not exhaustive: a full trace per session and a Session Replay of every session kept a
-  // live span tree plus an rrweb DOM mirror and mutation buffer in every renderer for as long as it
-  // ran. Errors still get a replay every time (replaysOnErrorSampleRate below).
-  tracesSampleRate: import.meta.env.DEV || isSk ? 0 : 0.15,
-  tracePropagationTargets: ["localhost", /^https:\/\/.*\.argon\.gl/],
-  replaysSessionSampleRate: import.meta.env.DEV || isSk ? 0 : 0.03,
-  // Any on-error rate above zero puts every unsampled session into rrweb's buffer mode: a DOM
-  // mirror, a document-wide MutationObserver, a compression worker round-trip per event and a
-  // Range per selection change, all session long, so that the last minute can be sent on an error.
-  // The desktop app lives for days; it keeps only the sampled sessions. The web build is short-lived
-  // and keeps the on-error replays.
-  replaysOnErrorSampleRate: isWeb ? 1.0 : 0,
-  environment: import.meta.env.MODE,
-  release: __ARGON_BUILD__.version,
-  enabled: true,
-  normalizeDepth: 5,
-  maxBreadcrumbs: 50,
-  attachStacktrace: false,
-  beforeSend(event, hint) {
-    if (event.request?.headers) {
-      delete event.request.headers['Authorization'];
-      delete event.request.headers['Cookie'];
-    }
-    // A failing loop (an event handler that throws per realtime event, say) must not become an
-    // event per iteration: the same message is let through a few times a minute, then dropped.
-    if (isRateLimited(event)) return null;
-    return event;
-  },
-  ignoreErrors: [
-    /chrome-extension:/,
-    /moz-extension:/,
-    'NetworkError',
-    'Failed to fetch',
-    'ResizeObserver loop',
-  ],
-  ...{ tunnel: "https://api.argon.gl/k" },
-});
-
-Sentry.setTag("branch", __ARGON_BUILD__.branch);
-Sentry.setTag("version.full", __ARGON_BUILD__.fullVersion);
-Sentry.setTag("version.build.time", __ARGON_BUILD__.builtAt);
-Sentry.setTag("commit", __ARGON_BUILD__.commit);
+initSentry(app, router);
 app.use(router);
 app.use(pinia);
 app.use(MotionPlugin);

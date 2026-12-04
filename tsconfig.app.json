@@ -26,6 +26,9 @@
 		"paths": {
 			"@/*": [
 				"./src/*"
+			],
+			"@argon/sentry": [
+				"./src/lib/telemetry/sentry.ts"
 			]
 		}
 	},
@@ -37,5 +40,8 @@
 		"packages/*/src/**/*.vue",
 		"test/**/*.ts",
 		"global.d.ts"
+	],
+	"exclude": [
+		"src/lib/telemetry/sentry.sk.ts"
 	]
 }

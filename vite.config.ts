@@ -102,6 +102,7 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),
+        "@argon/sentry": path.resolve(__dirname, "./src/lib/telemetry/sentry.ts"),
       },
     },
     define: {
